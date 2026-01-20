@@ -129,7 +129,7 @@ class VisionAgent:
             "salsa": {"gi": 15, "category": "vegetable", "fiber": "medium", "cuisine": "mexican"},
             "enchilada": {"gi": 65, "category": "mixed", "fiber": "medium", "cuisine": "mexican"},
             
-            # General/Universal Foods (10+ foods)
+            # General/Universal Foods (20+ foods including fast food)
             "chicken": {"gi": 0, "category": "protein", "fiber": "none", "cuisine": "universal"},
             "fish": {"gi": 0, "category": "protein", "fiber": "none", "cuisine": "universal"},
             "salmon": {"gi": 0, "category": "protein", "fiber": "none", "cuisine": "universal"},
@@ -139,7 +139,24 @@ class VisionAgent:
             "bread": {"gi": 75, "category": "grain", "fiber": "low", "cuisine": "universal"},
             "whole grain bread": {"gi": 51, "category": "grain", "fiber": "high", "cuisine": "universal"},
             "fruits": {"gi": 35, "category": "fruit", "fiber": "medium", "cuisine": "universal"},
-            "quinoa": {"gi": 53, "category": "grain", "fiber": "high", "cuisine": "universal"}
+            "quinoa": {"gi": 53, "category": "grain", "fiber": "high", "cuisine": "universal"},
+            
+            # Fast Food & American Cuisine (15+ foods)
+            "hamburger": {"gi": 66, "category": "mixed", "fiber": "low", "cuisine": "american"},
+            "burger": {"gi": 66, "category": "mixed", "fiber": "low", "cuisine": "american"},
+            "cheeseburger": {"gi": 68, "category": "mixed", "fiber": "low", "cuisine": "american"},
+            "french fries": {"gi": 75, "category": "fried", "fiber": "low", "cuisine": "american"},
+            "fries": {"gi": 75, "category": "fried", "fiber": "low", "cuisine": "american"},
+            "bun": {"gi": 85, "category": "grain", "fiber": "low", "cuisine": "american"},
+            "hot dog": {"gi": 70, "category": "mixed", "fiber": "low", "cuisine": "american"},
+            "sandwich": {"gi": 62, "category": "mixed", "fiber": "medium", "cuisine": "american"},
+            "fried chicken": {"gi": 45, "category": "fried", "fiber": "none", "cuisine": "american"},
+            "chicken nuggets": {"gi": 68, "category": "fried", "fiber": "low", "cuisine": "american"},
+            "onion rings": {"gi": 78, "category": "fried", "fiber": "low", "cuisine": "american"},
+            "milkshake": {"gi": 85, "category": "dessert", "fiber": "none", "cuisine": "american"},
+            "coleslaw": {"gi": 25, "category": "vegetable", "fiber": "high", "cuisine": "american"},
+            "potato wedges": {"gi": 82, "category": "fried", "fiber": "medium", "cuisine": "american"},
+            "fish and chips": {"gi": 75, "category": "fried", "fiber": "low", "cuisine": "american"}
         }
         
         # Food keywords for Google Vision API label mapping
@@ -472,70 +489,144 @@ class VisionAgent:
         
         # Enhanced keyword matching with food categories (specific foods only)
         food_mappings = {
-            # Grains & Starches (specific items only)
-            "rice": ["white rice", "brown rice", "basmati rice"],
-            "bread": ["bread", "naan", "chapati"],
-            "pasta": ["pasta", "spaghetti", "linguine"],
-            "noodle": ["ramen", "udon", "pad thai"],
+            # Fast Food & Burgers (high priority - exact matches)
+            "hamburger": ["hamburger"],
+            "burger": ["hamburger", "burger"], 
+            "cheeseburger": ["cheeseburger", "hamburger"],
+            "french fries": ["french fries"],
+            "fries": ["french fries", "fries"],
+            "fast food": ["hamburger", "french fries", "fried chicken"],
+            "bun": ["bun", "bread"],
+            "buffalo burger": ["hamburger", "burger"],
+            "veggie burger": ["hamburger", "sandwich"],
+            
+            # Fried Foods (specific mappings)
+            "fried food": ["french fries", "fried chicken", "samosa", "tempura"],
+            "fried chicken": ["fried chicken"],
+            "chicken nuggets": ["chicken nuggets", "fried chicken"],
+            "onion rings": ["onion rings"],
+            
+            # Grains & Starches (more specific)
+            "rice": ["white rice", "basmati rice", "brown rice"],
+            "white rice": ["white rice"],
+            "brown rice": ["brown rice"], 
+            "basmati rice": ["basmati rice"],
+            "bread": ["bread", "whole grain bread"],
+            "whole grain bread": ["whole grain bread"],
+            "pasta": ["pasta", "spaghetti"],
+            "noodle": ["ramen", "udon", "pad thai", "chow mein"],
+            "noodles": ["ramen", "udon", "pad thai", "chow mein"],
             "grain": ["quinoa", "brown rice", "whole grain bread"],
             
-            # Proteins (specific items)
-            "chicken": ["chicken"],
+            # Proteins (specific mappings)
+            "chicken": ["chicken", "fried chicken"],
             "fish": ["fish", "salmon"],
-            "meat": ["beef", "chicken"],
+            "meat": ["beef", "chicken"], 
+            "beef": ["beef"],
+            "salmon": ["salmon"],
             "seafood": ["fish", "salmon"],
             "poultry": ["chicken"],
-            "shrimp": ["fish", "salmon"],  # Map shrimp to seafood
-            "scampi": ["fish", "salmon"],  # Scampi is shrimp dish
-            "prawn": ["fish", "salmon"],
+            "shrimp": ["salmon"],  # Map shrimp to seafood category
+            "scampi": ["salmon"],
+            "prawn": ["salmon"],
             
-            # Vegetables & Salads (specific items)
-            "vegetable": ["vegetables", "green salad"],
+            # Vegetables & Salads
+            "vegetable": ["vegetables"],
+            "vegetables": ["vegetables"],
             "salad": ["green salad", "caesar salad"],
-            "greens": ["vegetables", "green salad"],
+            "green salad": ["green salad"],
+            "caesar salad": ["caesar salad"],
+            "greens": ["green salad", "vegetables"],
             "broccoli": ["vegetables"],
             "carrot": ["vegetables"],
             
-            # Legumes
+            # Legumes & Beans
             "bean": ["dal", "black beans", "chana"],
+            "beans": ["dal", "black beans", "chana"],
             "lentil": ["dal"],
-            "legume": ["dal", "rajma"],
+            "lentils": ["dal"],
+            "legume": ["dal", "rajma", "chana"],
+            "dal": ["dal"],
+            "chana": ["chana"],
+            "rajma": ["rajma"],
             
-            # Cuisines & Dishes (specific items only)
-            "curry": ["curry"],
-            "soup": ["miso soup", "tom yum"],
-            "pizza": ["pasta"],  # Similar carb profile
-            "sandwich": ["bread"],
-            "burger": ["bread", "beef"],
+            # Cuisines & Dishes
+            "curry": ["curry", "green curry", "massaman curry"],
+            "soup": ["miso soup", "tom yum", "wonton soup"],
+            "pizza": ["pizza"],
+            "sandwich": ["sandwich", "burger"],
             
-            # Fried Foods
-            "fried": ["samosa", "tempura", "spring roll"],
+            # Specific Asian Foods
+            "sushi": ["sushi"],
+            "ramen": ["ramen"],
+            "pad thai": ["pad thai"],
             "tempura": ["tempura"],
-            "fritter": ["samosa"],
+            "spring roll": ["spring roll"],
+            "dumpling": ["dumpling"],
             
-            # Desserts
+            # Indian Foods (specific)
+            "samosa": ["samosa"],
+            "biryani": ["biryani"],
+            "dosa": ["dosa"],
+            "idli": ["idli"],
+            "chapati": ["chapati"],
+            "naan": ["naan"],
+            "paratha": ["paratha"],
+            
+            # Desserts & Sweets
             "cake": ["tiramisu"],
             "dessert": ["tiramisu", "mango sticky rice"],
-            "sweet": ["mango sticky rice"]
+            "sweet": ["mango sticky rice"],
+            "ice cream": ["tiramisu"],  # Similar high GI
         }
         
-        # Try category matching (only for specific food categories)
-        for category, foods in food_mappings.items():
-            if category in label:
-                # Only match specific food categories, not generic ones
-                selected_food = foods[0]  # Take the first (most common) option
+        # Normalize label for better matching
+        label_lower = label.lower().strip()
+        
+        # Try exact keyword matching first (high priority)
+        if label_lower in food_mappings:
+            foods = food_mappings[label_lower]
+            selected_food = foods[0]  # Take the most appropriate option
+            if selected_food in self.food_database:
+                food_data = self.food_database[selected_food]
+                adjusted_confidence = confidence * 0.98  # High confidence for exact matches
+                print(f"   ✅ Mapped to: {selected_food} ({adjusted_confidence:.1f}%)")
+                return self._create_food_detection(selected_food, adjusted_confidence, food_data)
+        
+        # Try partial keyword matching (check if any keyword is in the label)
+        for keyword, foods in food_mappings.items():
+            if keyword in label_lower or label_lower in keyword:
+                selected_food = foods[0]
                 if selected_food in self.food_database:
                     food_data = self.food_database[selected_food]
-                    adjusted_confidence = confidence * 0.95  # Minimal reduction for category matches
+                    adjusted_confidence = confidence * 0.92  # Good confidence for partial matches
+                    print(f"   ✅ Mapped to: {selected_food} ({adjusted_confidence:.1f}%)")
                     return self._create_food_detection(selected_food, adjusted_confidence, food_data)
         
-        # Fuzzy matching for partial matches
-        for food_name in self.food_database.keys():
-            if any(word in label for word in food_name.split()) or any(word in food_name for word in label.split()):
-                food_data = self.food_database[food_name]
-                adjusted_confidence = confidence * 0.90  # Small reduction for fuzzy matches
-                return self._create_food_detection(food_name, adjusted_confidence, food_data)
+        # Enhanced fuzzy matching with word-level analysis
+        best_match = None
+        best_score = 0
         
+        for food_name in self.food_database.keys():
+            food_words = food_name.lower().split()
+            label_words = label_lower.split()
+            
+            # Calculate match score based on word overlap
+            common_words = set(food_words) & set(label_words)
+            if common_words:
+                # Score based on proportion of matching words
+                score = len(common_words) / max(len(food_words), len(label_words))
+                if score > best_score and score > 0.5:  # At least 50% word match
+                    best_match = food_name
+                    best_score = score
+        
+        if best_match:
+            food_data = self.food_database[best_match]
+            adjusted_confidence = confidence * (0.85 + best_score * 0.1)  # Scale with match quality
+            print(f"   ✅ Mapped to: {best_match} ({adjusted_confidence:.1f}%)")
+            return self._create_food_detection(best_match, adjusted_confidence, food_data)
+        
+        print(f"   ❌ No mapping found for: {label}")
         return None
     
     def _create_demo_food_item(self, food_name: str, confidence: float, portion_size: str, detection_source: str) -> Dict[str, Any]:

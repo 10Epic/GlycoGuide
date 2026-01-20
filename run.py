@@ -11,10 +11,11 @@ One script to rule them all! 🚀
 - Easy development workflow
 
 Usage:
-    python3 run.py          # Start all servers with logs
-    python3 run.py stop     # Stop all servers
-    python3 run.py status   # Check server status
-    python3 run.py restart  # Restart all servers
+    python3 run.py              # Start all servers with logs
+    python3 run.py stop         # Stop all servers
+    python3 run.py status       # Check server status
+    python3 run.py restart      # Restart all servers
+    python3 run.py credentials  # Check Google Cloud credentials
 """
 
 import os
@@ -38,6 +39,10 @@ class GlycoGuideRunner:
         self.backend_process = None
         self.frontend_process = None
         
+        # Google Vision API setup
+        self.credentials_dir = self.base_dir / "credentials"
+        self.credentials_file = self.credentials_dir / "google-vision-key.json"
+        
     def print_banner(self):
         """Print startup banner"""
         print("=" * 70)
@@ -47,6 +52,129 @@ class GlycoGuideRunner:
         print(f"📅 Started: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
         print(f"📁 Project: {self.base_dir}")
         print("=" * 70)
+
+    def setup_google_vision_auth(self):
+        """Setup Google Vision API authentication"""
+        print("🔑 Setting up Google Vision API authentication...")
+        
+        # First, do detailed credential check
+        credentials_ok = self.check_credentials_detailed()
+        if not credentials_ok:
+            print("   ⚠️  Credential configuration issues detected")
+        
+        # Method 1: Try Application Default Credentials first (preferred)
+        if self.test_google_vision_access():
+            auth_method = "JSON file" if os.environ.get('GOOGLE_APPLICATION_CREDENTIALS') else "Application Default Credentials"
+            print(f"   ✅ Authentication successful via {auth_method}")
+            print("   🎯 Google Cloud Vision API is ready!")
+            return True
+        
+        # Method 2: Check for credentials file as fallback
+        if not self.credentials_dir.exists():
+            print("   📁 Creating credentials directory...")
+            self.credentials_dir.mkdir(parents=True, exist_ok=True)
+            print(f"   ✅ Created: {self.credentials_dir}")
+        
+        if self.credentials_file.exists():
+            print(f"   ✅ Credentials file found: {self.credentials_file.name}")
+            
+            # Set environment variable
+            os.environ['GOOGLE_APPLICATION_CREDENTIALS'] = str(self.credentials_file)
+            print("   🔧 Set GOOGLE_APPLICATION_CREDENTIALS environment variable")
+            
+            # Test the credentials
+            if self.test_google_vision_access():
+                print("   🎉 Google Cloud Vision API is ready!")
+                return True
+            else:
+                print("   ⚠️  Credentials found but API test failed")
+                return False
+        else:
+            print(f"   ⚠️  No credentials configured")
+            print("   💡 To enable Google Vision API:")
+            print(f"      Option 1 (Recommended): gcloud auth application-default login")
+            print(f"      Option 2: Download JSON key to: {self.credentials_file}")
+            print("   🔄 Continuing with fallback detection methods...")
+            return False
+
+    def test_google_vision_access(self):
+        """Test Google Vision API access"""
+        try:
+            print("   🧪 Testing Google Vision API access...")
+            
+            # Try to import and initialize the Vision Agent
+            sys.path.append(str(self.base_dir))
+            from agents.vision_agent import VisionAgent
+            
+            agent = VisionAgent()
+            if agent.use_google_vision:
+                print("   ✅ Google Vision API connection successful!")
+                return True
+            else:
+                print("   ❌ Google Vision API not available")
+                return False
+                
+        except Exception as e:
+            print(f"   ❌ Google Vision API test failed: {e}")
+            return False
+
+    def check_credentials_detailed(self):
+        """Detailed credential check and display"""
+        print("🔍 Verifying Google Cloud Credentials...")
+        
+        # Check environment variables
+        gac = os.environ.get('GOOGLE_APPLICATION_CREDENTIALS')
+        if gac:
+            print(f"   📄 Using JSON file: {os.path.basename(gac)}")
+            if not os.path.exists(gac):
+                print(f"   ❌ Warning: Credential file not found!")
+                return False
+        else:
+            print("   🔑 Using Application Default Credentials (ADC)")
+        
+        # Check gcloud configuration
+        try:
+            # Get active account
+            result = subprocess.run(
+                ['gcloud', 'auth', 'list', '--filter=status:ACTIVE', '--format=value(account)'],
+                capture_output=True, text=True, check=False
+            )
+            if result.returncode == 0 and result.stdout.strip():
+                active_account = result.stdout.strip()
+                print(f"   👤 Active Account: {active_account}")
+                
+                # Verify it's the NextGenTeck account
+                if 'nextgenteck.com' in active_account:
+                    print("   ✅ Using NextGenTeck corporate account")
+                else:
+                    print(f"   ⚠️  Using non-corporate account: {active_account}")
+            else:
+                print("   ❌ No active gcloud account found")
+                return False
+            
+            # Get current project
+            result = subprocess.run(
+                ['gcloud', 'config', 'get-value', 'project'],
+                capture_output=True, text=True, check=False
+            )
+            if result.returncode == 0 and result.stdout.strip():
+                project = result.stdout.strip()
+                print(f"   🏗️  Project: {project}")
+                
+                # Verify it's the GlycoGuide project
+                if 'glycoguide' in project.lower():
+                    print("   ✅ Using GlycoGuide project")
+                else:
+                    print(f"   ⚠️  Project may not be correct: {project}")
+            else:
+                print("   ❌ No active project configured")
+                return False
+                
+        except Exception as e:
+            print(f"   ❌ Error checking gcloud config: {e}")
+            return False
+        
+        return True
 
     def kill_existing_servers(self):
         """Stop any existing servers on our ports"""
@@ -241,6 +369,9 @@ end tell
         """Start all servers with health checks"""
         self.print_banner()
         
+        # Setup Google Vision API authentication
+        google_vision_ready = self.setup_google_vision_auth()
+        
         # Clean slate
         self.kill_existing_servers()
         
@@ -260,6 +391,17 @@ end tell
             
             # Show access information
             self.show_access_info()
+            
+            # Show Google Vision status
+            print("\n🔑 Google Vision API Status:")
+            print("=" * 70)
+            if google_vision_ready:
+                print("✅ Google Cloud Vision API: Active")
+                print("🎯 Enhanced food detection with 91-92% confidence")
+            else:
+                print("⚠️  Google Cloud Vision API: Not configured")
+                print("🔄 Using fallback detection methods")
+            print("=" * 70)
             
             if health_status["overall"]:
                 print("\n🎉 GlycoGuide™ is ready for development!")
@@ -301,6 +443,21 @@ end tell
         """Check status without starting"""
         print("📊 GlycoGuide™ Server Status")
         print("=" * 40)
+        
+        # Check credential status first
+        print("\n🔑 Credential Status:")
+        credentials_ok = self.check_credentials_detailed()
+        vision_working = self.test_google_vision_access()
+        
+        if credentials_ok and vision_working:
+            print("   ✅ Google Vision API: Ready")
+        elif credentials_ok and not vision_working:
+            print("   ⚠️  Google Vision API: Credentials OK but API test failed")
+        else:
+            print("   ❌ Google Vision API: Configuration issues")
+        
+        # Check server health
+        print("\n🏥 Server Health:")
         self.check_health()
 
 def main():
@@ -314,6 +471,11 @@ def main():
             runner.stop_all()
         elif command == "status":
             runner.status()
+        elif command == "credentials" or command == "creds":
+            print("🔑 GlycoGuide™ Credential Check")
+            print("=" * 50)
+            runner.check_credentials_detailed()
+            runner.test_google_vision_access()
         elif command == "restart":
             runner.stop_all()
             time.sleep(2)
@@ -322,7 +484,7 @@ def main():
             print(__doc__)
         else:
             print(f"Unknown command: {command}")
-            print("Available commands: start (default), stop, status, restart, help")
+            print("Available commands: start (default), stop, status, restart, credentials, help")
     else:
         # Default: start all servers
         try:

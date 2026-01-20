@@ -683,7 +683,7 @@
                     <span class="stat-label">AI Agents</span>
                 </div>
                 <div class="stat">
-                    <span class="stat-value">60+</span>
+                    <span class="stat-value" id="foods-count">86+</span>
                     <span class="stat-label">Foods Detected</span>
                 </div>
                 <div class="stat">
@@ -813,6 +813,9 @@
         async function initializeApp() {
             console.log('🚀 GlycoGuide™ Frontend Initialized');
             
+            // Load dynamic food count
+            await loadFoodDatabaseStats();
+            
             // Check if backend is available
             try {
                 const response = await fetch(`${API_BASE}/health`);
@@ -824,6 +827,25 @@
             } catch (error) {
                 updateSystemStatus('Connecting...', false);
                 console.warn('Backend not available:', error);
+            }
+        }
+
+        async function loadFoodDatabaseStats() {
+            try {
+                const response = await fetch(`${API_BASE}/system/food-database`);
+                if (response.ok) {
+                    const data = await response.json();
+                    const foodCountElement = document.getElementById('foods-count');
+                    if (foodCountElement && data.total_foods) {
+                        foodCountElement.textContent = `${data.total_foods}+`;
+                        console.log(`📊 Updated food count: ${data.total_foods} foods across ${data.total_cuisines} cuisines`);
+                    }
+                } else {
+                    console.warn('Could not fetch food database stats');
+                }
+            } catch (error) {
+                console.warn('Error loading food database stats:', error);
+                // Keep the default "86+" if API call fails
             }
         }
 

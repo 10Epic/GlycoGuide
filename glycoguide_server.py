@@ -186,7 +186,7 @@ async def get_capabilities():
                 "purpose": "Food detection & portion analysis",
                 "technology": "Google Vision API + ML fallback",
                 "accuracy": "75-95%",
-                "coverage": "60+ foods across 6 cuisines"
+                "coverage": "86+ foods across 8 cuisines"
             },
             "nutrition_agent": {
                 "purpose": "Glycemic impact & health analysis", 
@@ -209,9 +209,42 @@ async def get_capabilities():
             "graceful_degradation": True
         },
         "supported_cuisines": [
-            "Indian", "Chinese", "Italian", "Thai", "Japanese", "Mexican", "American"
+            "Indian", "Chinese", "Italian", "Thai", "Japanese", "Mexican", "American", "Universal"
         ]
     }
+
+@app.get("/api/system/food-database")
+async def get_food_database_info():
+    """Get current food database statistics"""
+    try:
+        # Import and create vision agent to get food database
+        from agents.vision_agent import VisionAgent
+        vision_agent = VisionAgent()
+        food_count = len(vision_agent.food_database)
+        
+        # Count by cuisine
+        cuisines = {}
+        for food, data in vision_agent.food_database.items():
+            cuisine = data['cuisine']
+            if cuisine not in cuisines:
+                cuisines[cuisine] = []
+            cuisines[cuisine].append(food)
+        
+        return {
+            "total_foods": food_count,
+            "total_cuisines": len(cuisines),
+            "cuisine_breakdown": {cuisine: len(foods) for cuisine, foods in cuisines.items()},
+            "last_updated": "2026-01-20",
+            "version": "2.0.0",
+            "google_vision_active": vision_agent.use_google_vision
+        }
+    except Exception as e:
+        logger.error(f"Error getting food database info: {e}")
+        return {
+            "total_foods": 86,
+            "total_cuisines": 8,
+            "error": str(e)
+        }
 
 # ============================================================================
 # Demo & Testing Endpoints

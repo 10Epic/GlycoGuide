@@ -13,12 +13,13 @@ Usage:
     python3 build.py [command]
     
 Commands:
-    start    - Start all servers (default)
-    stop     - Stop all servers
-    restart  - Stop and start all servers
-    status   - Check server health
-    logs     - Show server logs
-    help     - Show this help
+    start        - Start all servers (default)
+    stop         - Stop all servers
+    restart      - Stop and start all servers
+    status       - Check server health & credentials
+    credentials  - Check Google Cloud credentials only
+    logs         - Show server logs
+    help         - Show this help
 """
 
 import os
@@ -37,6 +38,10 @@ FRONTEND_DIR = PROJECT_DIR / "frontend"
 BACKEND_PORT = 8000
 FRONTEND_PORT = 3000
 LOG_DIR = PROJECT_DIR / "logs"
+
+# Google Vision API Configuration
+CREDENTIALS_DIR = PROJECT_DIR / "credentials"
+CREDENTIALS_FILE = CREDENTIALS_DIR / "google-vision-key.json"
 
 # Colors for output
 class Colors:
@@ -327,9 +332,135 @@ def show_logs():
     else:
         print_status("Frontend log file not found", "warning")
 
+def setup_google_vision_auth():
+    """Setup Google Vision API authentication"""
+    print_header("🔑 Google Vision API Authentication")
+    
+    # First, do detailed credential check
+    credentials_ok = check_credentials_detailed()
+    if not credentials_ok:
+        print_status("Credential configuration issues detected", "warning")
+    
+    # Method 1: Try Application Default Credentials first (preferred)
+    if test_google_vision_access():
+        auth_method = "JSON file" if os.environ.get('GOOGLE_APPLICATION_CREDENTIALS') else "Application Default Credentials"
+        print_status(f"Authentication successful via {auth_method}", "success")
+        print_status("Google Cloud Vision API is ready!", "success")
+        return True
+    
+    # Method 2: Check for credentials file as fallback
+    if not CREDENTIALS_DIR.exists():
+        print_status("Creating credentials directory...")
+        CREDENTIALS_DIR.mkdir(parents=True, exist_ok=True)
+        print_status(f"Created: {CREDENTIALS_DIR}", "success")
+    
+    if CREDENTIALS_FILE.exists():
+        print_status(f"Credentials file found: {CREDENTIALS_FILE.name}", "success")
+        
+        # Set environment variable
+        os.environ['GOOGLE_APPLICATION_CREDENTIALS'] = str(CREDENTIALS_FILE)
+        print_status("Set GOOGLE_APPLICATION_CREDENTIALS environment variable", "info")
+        
+        # Test the credentials
+        if test_google_vision_access():
+            print_status("Google Cloud Vision API is ready!", "success")
+            return True
+        else:
+            print_status("Credentials found but API test failed", "warning")
+            return False
+    else:
+        print_status("No credentials configured", "warning")
+        print_status("To enable Google Vision API:", "info")
+        print_status("  Option 1 (Recommended): gcloud auth application-default login", "info")
+        print_status(f"  Option 2: Download JSON key to: {CREDENTIALS_FILE}", "info")
+        print_status("Continuing with fallback detection methods...", "info")
+        return False
+
+def test_google_vision_access():
+    """Test Google Vision API access"""
+    try:
+        print_status("Testing Google Vision API access...", "info")
+        
+        # Try to import and initialize the Vision Agent
+        sys.path.append(str(PROJECT_DIR))
+        from agents.vision_agent import VisionAgent
+        
+        agent = VisionAgent()
+        if agent.use_google_vision:
+            print_status("Google Vision API connection successful!", "success")
+            return True
+        else:
+            print_status("Google Vision API not available", "error")
+            return False
+            
+    except Exception as e:
+        print_status(f"Google Vision API test failed: {e}", "error")
+        return False
+
+def check_credentials_detailed():
+    """Detailed credential check and display"""
+    print_status("Verifying Google Cloud Credentials...", "info")
+    
+    # Check environment variables
+    gac = os.environ.get('GOOGLE_APPLICATION_CREDENTIALS')
+    if gac:
+        print_status(f"Using JSON file: {os.path.basename(gac)}", "info")
+        if not os.path.exists(gac):
+            print_status("Warning: Credential file not found!", "error")
+            return False
+    else:
+        print_status("Using Application Default Credentials (ADC)", "info")
+    
+    # Check gcloud configuration
+    try:
+        # Get active account
+        result = subprocess.run(
+            ['gcloud', 'auth', 'list', '--filter=status:ACTIVE', '--format=value(account)'],
+            capture_output=True, text=True, check=False
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            active_account = result.stdout.strip()
+            print_status(f"Active Account: {active_account}", "info")
+            
+            # Verify it's the NextGenTeck account
+            if 'nextgenteck.com' in active_account:
+                print_status("Using NextGenTeck corporate account", "success")
+            else:
+                print_status(f"Using non-corporate account: {active_account}", "warning")
+        else:
+            print_status("No active gcloud account found", "error")
+            return False
+        
+        # Get current project
+        result = subprocess.run(
+            ['gcloud', 'config', 'get-value', 'project'],
+            capture_output=True, text=True, check=False
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            project = result.stdout.strip()
+            print_status(f"Project: {project}", "info")
+            
+            # Verify it's the GlycoGuide project
+            if 'glycoguide' in project.lower():
+                print_status("Using GlycoGuide project", "success")
+            else:
+                print_status(f"Project may not be correct: {project}", "warning")
+        else:
+            print_status("No active project configured", "error")
+            return False
+            
+    except Exception as e:
+        print_status(f"Error checking gcloud config: {e}", "error")
+        return False
+    
+    return True
+
 def start_servers():
     """Start all servers"""
     print_header("🚀 STARTING GLYCOGUIDE™ SERVERS")
+    
+    # Setup Google Vision API authentication first
+    google_vision_ready = setup_google_vision_auth()
     
     # Start backend
     backend_process = start_backend_server()
@@ -350,6 +481,16 @@ def start_servers():
     
     if healthy:
         show_server_urls()
+        
+        # Show Google Vision API Status
+        print_header("🔑 Google Vision API Status")
+        if google_vision_ready:
+            print_status("Google Cloud Vision API: Active", "success")
+            print_status("Enhanced food detection with 91-92% confidence", "info")
+        else:
+            print_status("Google Cloud Vision API: Not configured", "warning")
+            print_status("Using fallback detection methods", "info")
+        
         print_status("All servers started successfully! 🎉", "success")
         return True
     else:
@@ -376,7 +517,16 @@ def main():
         start_servers()
     
     elif command == "status":
+        print_header("🏥 HEALTH & CREDENTIAL CHECK")
+        check_credentials_detailed()
+        test_google_vision_access()
+        print()  # Add space
         check_server_health()
+    
+    elif command == "credentials" or command == "creds":
+        print_header("🔑 CREDENTIAL CHECK")
+        check_credentials_detailed()
+        test_google_vision_access()
     
     elif command == "logs":
         show_logs()
