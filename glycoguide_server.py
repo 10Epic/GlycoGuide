@@ -1359,17 +1359,30 @@ async def shutdown_event():
 # ============================================================================
 
 if __name__ == "__main__":
+    # Environment-aware server configuration
+    port = int(os.getenv('PORT', 8080))  # Use PORT env var or default to 8080
+    host = os.getenv('HOST', '0.0.0.0')
+    environment = os.getenv('GLYCOGUIDE_ENV', 'local')
+    
     print("🚀 Starting GlycoGuide™ Development Server")
     print("=" * 50)
-    print("🌐 API Documentation: http://localhost:8000/api/docs")
-    print("📊 System Status: http://localhost:8000/api/system/status")
-    print("🧪 Demo Analysis: http://localhost:8000/api/demo/sample-analysis")
+    print(f"🌍 Environment: {environment.upper()}")
+    print(f"🌐 Server: http://{host if host != '0.0.0.0' else 'localhost'}:{port}")
+    print(f"📚 API Documentation: http://localhost:{port}/docs")
+    print(f"📊 System Status: http://localhost:{port}/api/system/status")
+    print(f"🧪 Demo Analysis: http://localhost:{port}/api/demo/sample-analysis")
     print("=" * 50)
     
-    uvicorn.run(
-        "glycoguide_server:app",
-        host="0.0.0.0",
-        port=8000,
-        reload=True,
-        log_level="info"
-    )
+    # Environment-specific uvicorn configuration
+    uvicorn_config = {
+        "app": "glycoguide_server:app",
+        "host": host,
+        "port": port,
+        "log_level": "debug" if environment == 'local' else "info"
+    }
+    
+    # Add reload only for local development
+    if environment == 'local':
+        uvicorn_config["reload"] = True
+    
+    uvicorn.run(**uvicorn_config)

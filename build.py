@@ -4,14 +4,14 @@ GlycoGuide™ Enhanced Build & Development Script
 ==============================================
 
 Comprehensive build script for GlycoGuide Capstone System that:
-- Manages complete multi-agent system setup
-- Validates all agent dependencies and credentials
+- Manages complete multi-agent system setup across environments
+- Validates all agent dependencies and credentials  
 - Starts enhanced backend with capstone features
 - Provides comprehensive health monitoring
-- Supports both original and enhanced functionality
+- Supports Local, Staging, and Production deployments
 
 Usage:
-    python3 build.py [command]
+    python3 build.py [command] [--env=ENVIRONMENT]
     
 Commands:
     start        - Start enhanced servers (default)
@@ -19,15 +19,22 @@ Commands:
     restart      - Stop and start all servers
     status       - Check comprehensive system health
     credentials  - Verify all API credentials (Vision, OpenAI, Anthropic, Gemini)
+    test-apis    - Test LLM API connections only
     agents       - Validate agent system components
     database     - Initialize database system
     capstone     - Full capstone system validation
+    deploy       - Prepare for deployment (staging/production)
     logs         - Show server logs
     help         - Show this help
 
+Environment Options:
+    --env=local      - Local development (default)
+    --env=staging    - Staging deployment
+    --env=production - Production deployment
+
 Capstone Features:
 - A1C Report Analysis (GPT-4)
-- Personalized Goal Planning (Claude)
+- Personalized Goal Planning (Claude) 
 - Progress Analytics (Gemini)
 - Multi-Agent Orchestration
 - Database Integration
@@ -42,51 +49,82 @@ import requests
 import threading
 import json
 import logging
+import argparse
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-# Enhanced Configuration
+# Enhanced Configuration with Environment Support
 PROJECT_DIR = Path(__file__).parent.absolute()
+sys.path.insert(0, str(PROJECT_DIR))
+
+# Load environment variables from .env file
+try:
+    from dotenv import load_dotenv
+    load_dotenv()  # Load .env file
+    print(f"🔧 Loaded environment variables from .env")
+except ImportError:
+    print("⚠️  python-dotenv not installed - using system environment only")
+
+# Import environment configuration
+try:
+    from config.environment import get_config, get_environment, validate_deployment, is_local, is_staging, is_production
+    ENV_CONFIG = get_config()
+    ENVIRONMENT = get_environment()
+except ImportError:
+    # Fallback if environment config not available
+    ENV_CONFIG = {
+        'environment': 'local',
+        'backend_port': 8080,
+        'frontend_port': 3000,
+        'host': '127.0.0.1',
+        'debug': True
+    }
+    ENVIRONMENT = 'local'
 FRONTEND_DIR = PROJECT_DIR / "frontend"
-BACKEND_PORT = 8000
-FRONTEND_PORT = 3000
+BACKEND_PORT = ENV_CONFIG.get('backend_port', 8080)
+FRONTEND_PORT = ENV_CONFIG.get('frontend_port', 3000)
+HOST = ENV_CONFIG.get('host', '127.0.0.1')
 LOG_DIR = PROJECT_DIR / "logs"
 
-# Enhanced API Configuration
+# Environment-aware API endpoints
 ENHANCED_API_ENDPOINTS = {
-    "system_status": f"http://localhost:{BACKEND_PORT}/api/system/status",
-    "meal_analysis": f"http://localhost:{BACKEND_PORT}/api/analyze-meal", 
-    "a1c_analysis": f"http://localhost:{BACKEND_PORT}/api/analyze-a1c",
-    "progress_tracking": f"http://localhost:{BACKEND_PORT}/api/progress/daily",
-    "food_database": f"http://localhost:{BACKEND_PORT}/api/food-database/info",
-    "demo_data": f"http://localhost:{BACKEND_PORT}/api/demo/sample-data"
+    "system_status": f"http://{HOST}:{BACKEND_PORT}/api/system/status",
+    "meal_analysis": f"http://{HOST}:{BACKEND_PORT}/api/analyze-meal",
+    "a1c_analysis": f"http://{HOST}:{BACKEND_PORT}/api/analyze-a1c",
+    "progress_tracking": f"http://{HOST}:{BACKEND_PORT}/api/progress/daily",
+    "food_database": f"http://{HOST}:{BACKEND_PORT}/api/food-database/info",
+    "demo_data": f"http://{HOST}:{BACKEND_PORT}/api/demo/sample-data"
 }
 
 # Database Configuration
-DATABASE_FILE = PROJECT_DIR / "glycoguide.db"
+DATABASE_FILE = PROJECT_DIR / "data" / "glycoguide.db"
 
 # Legacy Credentials Configuration (maintained for compatibility)
 CREDENTIALS_DIR = PROJECT_DIR / "credentials"
 CREDENTIALS_FILE = CREDENTIALS_DIR / "google-vision-key.json"
 
-# Enhanced Credential Configuration
+# Enhanced Multi-Environment Credential Configuration
 REQUIRED_CREDENTIALS = {
     "google_cloud_vision": {
         "check_method": "application_default_credentials",
-        "setup_command": "gcloud auth application-default login"
+        "setup_command": "gcloud auth application-default login",
+        "required_in": ["local", "production"] if not ENV_CONFIG.get('mock_mode', False) else []
     },
     "openai": {
-        "env_var": "OPENAI_API_KEY",
-        "prefix": "sk-"
+        "env_var": "OPENAI_API_KEY", 
+        "prefix": "sk-",
+        "required_in": ["production"] if not ENV_CONFIG.get('mock_mode', False) else []
     },
     "anthropic": {
-        "env_var": "ANTHROPIC_API_KEY", 
-        "prefix": "sk-ant-"
+        "env_var": "ANTHROPIC_API_KEY",
+        "prefix": "sk-ant-",
+        "required_in": ["production"] if not ENV_CONFIG.get('mock_mode', False) else []
     },
     "google_generative_ai": {
-        "env_var": "GOOGLE_API_KEY",
-        "prefix": None
+        "env_var": "GEMINI_API_KEY", 
+        "prefix": None,
+        "required_in": ["production"] if not ENV_CONFIG.get('mock_mode', False) else []
     }
 }
 
@@ -121,6 +159,65 @@ def print_status(text, status="info"):
         print(f"{Colors.BLUE}ℹ️  [{timestamp}] {text}{Colors.END}")
     else:
         print(f"   [{timestamp}] {text}")
+
+def validate_environment():
+    """Validate current environment setup"""
+    print_header(f"🌍 ENVIRONMENT VALIDATION - {ENVIRONMENT.upper()}")
+    
+    if is_production():
+        print_status("Production mode - All APIs must be configured", "info")
+        deployment_ready = validate_deployment()
+        if deployment_ready:
+            print_status("✅ Production deployment ready", "success")
+        else:
+            print_status("❌ Production deployment NOT ready", "error")
+            return False
+            
+    elif is_staging():
+        print_status("Staging mode - Mock APIs allowed for testing", "info")
+        
+    elif is_local():
+        print_status("Local development mode - Relaxed validation", "info")
+        
+    print_status(f"Backend Port: {BACKEND_PORT}", "info")
+    print_status(f"Frontend Port: {FRONTEND_PORT}", "info") 
+    print_status(f"Host: {HOST}", "info")
+    print_status(f"Debug Mode: {ENV_CONFIG.get('debug', False)}", "info")
+    print_status(f"Mock Mode: {ENV_CONFIG.get('mock_mode', False)}", "info")
+    
+    return True
+
+def prepare_deployment():
+    """Prepare system for deployment to staging/production"""
+    print_header(f"🚀 DEPLOYMENT PREPARATION - {ENVIRONMENT.upper()}")
+    
+    # Create environment marker file
+    marker_file = PROJECT_DIR / f'.{ENVIRONMENT}'
+    marker_file.touch()
+    print_status(f"Created environment marker: {marker_file.name}", "success")
+    
+    # Validate dependencies for deployment
+    if not validate_deployment():
+        print_status("❌ Deployment validation failed", "error")
+        return False
+        
+    # Create production requirements if needed
+    if ENVIRONMENT in ['staging', 'production']:
+        requirements_file = PROJECT_DIR / 'requirements.txt'
+        if not requirements_file.exists():
+            print_status("Creating requirements.txt for deployment...", "info")
+            subprocess.run([sys.executable, '-m', 'pip', 'freeze'], 
+                         stdout=open(requirements_file, 'w'))
+            print_status("✅ requirements.txt created", "success")
+            
+    # Validate server configuration
+    print_status("Validating server configuration...", "info")
+    if ENVIRONMENT == 'production':
+        if not ENV_CONFIG.get('ssl_certfile'):
+            print_status("⚠️  No SSL certificate configured for production", "warning")
+            
+    print_status("✅ Deployment preparation complete", "success")
+    return True
 
 def kill_processes_on_port(port):
     """Kill all processes using the specified port"""
@@ -185,41 +282,82 @@ def stop_all_servers():
         print_status("No servers were running", "info")
 
 def start_backend_server():
-    """Start the FastAPI backend server"""
-    print_status("Starting backend server (FastAPI)...")
+    """Start the FastAPI backend server with environment-specific configuration"""
+    print_status(f"Starting backend server for {ENVIRONMENT} environment...")
     
     # Ensure logs directory exists
     LOG_DIR.mkdir(exist_ok=True)
     
-    # Start backend server
-    backend_log = LOG_DIR / "backend.log"
-    backend_cmd = [
-        sys.executable, "glycoguide_server.py"
-    ]
+    # Environment-specific server command
+    if is_production():
+        # Production: Use uvicorn with multiple workers
+        backend_cmd = [
+            sys.executable, "-m", "uvicorn",
+            "glycoguide_server:app",
+            "--host", HOST,
+            "--port", str(BACKEND_PORT),
+            "--workers", str(ENV_CONFIG.get('workers', 4)),
+            "--timeout-keep-alive", str(ENV_CONFIG.get('timeout', 300))
+        ]
+        
+        # Add SSL if configured
+        if ENV_CONFIG.get('ssl_certfile'):
+            backend_cmd.extend([
+                "--ssl-keyfile", ENV_CONFIG['ssl_keyfile'],
+                "--ssl-certfile", ENV_CONFIG['ssl_certfile']
+            ])
+            
+    elif is_staging():
+        # Staging: Uvicorn with fewer workers
+        backend_cmd = [
+            sys.executable, "-m", "uvicorn", 
+            "glycoguide_server:app",
+            "--host", HOST,
+            "--port", str(BACKEND_PORT),
+            "--workers", str(ENV_CONFIG.get('workers', 2))
+        ]
+        
+    else:  # Local development
+        # Local: Direct Python execution with auto-reload
+        backend_cmd = [
+            sys.executable, "glycoguide_server.py"
+        ]
     
+    # Set environment variables
+    env = os.environ.copy()
+    env['GLYCOGUIDE_ENV'] = ENVIRONMENT
+    env['HOST'] = HOST
+    env['PORT'] = str(BACKEND_PORT)
+    
+    # Start backend server
+    backend_log = LOG_DIR / f"backend_{ENVIRONMENT}.log"
     with open(backend_log, "w") as log_file:
         process = subprocess.Popen(
             backend_cmd,
             cwd=PROJECT_DIR,
             stdout=log_file,
             stderr=subprocess.STDOUT,
-            env=os.environ.copy()
+            env=env
         )
     
     # Wait for server to start
-    for i in range(30):  # 30 second timeout
+    health_url = f"http://{HOST}:{BACKEND_PORT}/api/health"
+    timeout = 60 if is_production() else 30
+    
+    for i in range(timeout):
         try:
-            response = requests.get(f"http://localhost:{BACKEND_PORT}/api/health", timeout=2)
+            response = requests.get(health_url, timeout=2)
             if response.status_code == 200:
-                print_status(f"Backend server started on port {BACKEND_PORT}", "success")
+                print_status(f"Backend server started on {HOST}:{BACKEND_PORT}", "success")
                 return process
         except requests.exceptions.RequestException:
             pass
         
         time.sleep(1)
-        print_status(f"Waiting for backend server... ({i+1}/30)", "info")
+        if i % 10 == 9:  # Print progress every 10 seconds
+            print_status(f"Waiting for backend server... ({i+1}/{timeout})", "info")
     
-    print_status("Backend server failed to start within 30 seconds", "error")
+    print_status(f"Backend server failed to start within {timeout} seconds", "error")
     return None
 
 def start_frontend_server():
@@ -536,7 +674,7 @@ def check_enhanced_credentials():
                     credential_status[service] = False
                     all_credentials_valid = False
                 else:
-                    print_status(f"✅ {env_var} configured", "success")
+                    print_status(f"✅ {env_var} configured ({len(api_key)} chars)", "success")
                     credential_status[service] = True
             else:
                 print_status(f"❌ {env_var} not set", "error")
@@ -568,6 +706,85 @@ def check_enhanced_credentials():
                     print(f"   • Run: {config['setup_command']}")
     
     return credential_status
+
+def test_llm_apis():
+    """Test actual LLM API connections"""
+    print_header("🤖 LLM API CONNECTION TESTS")
+    
+    working_apis = 0
+    total_apis = 3
+    
+    # Test OpenAI
+    openai_key = os.getenv('OPENAI_API_KEY')
+    if openai_key:
+        try:
+            import openai
+            client = openai.OpenAI(api_key=openai_key)
+            response = client.chat.completions.create(
+                model="gpt-3.5-turbo",
+                messages=[{"role": "user", "content": "Test"}],
+                max_tokens=5
+            )
+            if response.choices[0].message.content:
+                print_status("✅ OpenAI API: Connection successful", "success")
+                working_apis += 1
+            else:
+                print_status("❌ OpenAI API: No response", "error")
+        except Exception as e:
+            print_status(f"❌ OpenAI API: Failed - {str(e)[:60]}", "error")
+    else:
+        print_status("❌ OpenAI API: No API key configured", "warning")
+    
+    # Test Anthropic
+    anthropic_key = os.getenv('ANTHROPIC_API_KEY')
+    if anthropic_key:
+        try:
+            import anthropic
+            client = anthropic.Anthropic(api_key=anthropic_key)
+            response = client.messages.create(
+                model="claude-3-haiku-20240307",
+                max_tokens=5,
+                messages=[{"role": "user", "content": "Test"}]
+            )
+            if response.content:
+                print_status("✅ Anthropic API: Connection successful", "success")
+                working_apis += 1
+            else:
+                print_status("❌ Anthropic API: No response", "error")
+        except Exception as e:
+            print_status(f"❌ Anthropic API: Failed - {str(e)[:60]}", "error")
+    else:
+        print_status("❌ Anthropic API: No API key configured", "warning")
+    
+    # Test Gemini
+    gemini_key = os.getenv('GEMINI_API_KEY')
+    if gemini_key:
+        try:
+            import google.generativeai as genai
+            genai.configure(api_key=gemini_key)
+            model = genai.GenerativeModel('gemini-2.5-flash')
+            response = model.generate_content("Test")
+            if response.text:
+                print_status("✅ Gemini API: Connection successful", "success")
+                working_apis += 1
+            else:
+                print_status("❌ Gemini API: No response", "error")
+        except Exception as e:
+            print_status(f"❌ Gemini API: Failed - {str(e)[:60]}", "error")
+    else:
+        print_status("❌ Gemini API: No API key configured", "warning")
+    
+    # Summary
+    print(f"\n📊 API Test Results: {working_apis}/{total_apis} APIs working")
+    
+    if working_apis >= 2:
+        print_status("🎉 Multi-LLM system ready!", "success")
+    elif working_apis >= 1:
+        print_status("🟡 Single LLM mode (others will use fallbacks)", "warning")
+    else:
+        print_status("❌ No APIs working - check your .env file", "error")
+    
+    return working_apis
 
 def get_service_capability(service: str) -> str:
     """Get capability description for service"""
@@ -791,11 +1008,32 @@ def start_servers():
         return False
 
 def main():
-    """Main function with enhanced capstone commands"""
-    if len(sys.argv) > 1:
-        command = sys.argv[1].lower()
-    else:
-        command = "start"
+    """Main function with enhanced environment-aware commands"""
+    # Parse command line arguments for environment
+    parser = argparse.ArgumentParser(description='GlycoGuide Build & Run Script')
+    parser.add_argument('command', nargs='?', default='start',
+                       help='Command to execute (start, stop, restart, status, etc.)')
+    parser.add_argument('--env', choices=['local', 'staging', 'production'], 
+                       default=None, help='Override environment detection')
+    
+    args = parser.parse_args()
+    command = args.command.lower()
+    
+    # Override environment if specified
+    if args.env:
+        global ENVIRONMENT, ENV_CONFIG, HOST, BACKEND_PORT, FRONTEND_PORT
+        os.environ['GLYCOGUIDE_ENV'] = args.env
+        # Reload configuration
+        from config.environment import get_config, get_environment
+        ENVIRONMENT = get_environment()
+        ENV_CONFIG = get_config()
+        HOST = ENV_CONFIG.get('host', '127.0.0.1')
+        BACKEND_PORT = ENV_CONFIG.get('backend_port', 8080)
+        FRONTEND_PORT = ENV_CONFIG.get('frontend_port', 3000)
+    
+    # Always validate environment first
+    if not validate_environment():
+        sys.exit(1)
     
     if command == "stop":
         stop_all_servers()
@@ -814,6 +1052,9 @@ def main():
         # Enhanced credential check
         check_enhanced_credentials()
         print()
+        # Test LLM API connections
+        test_llm_apis()
+        print()
         # Enhanced agent system validation  
         validate_agent_system()
         print()
@@ -823,13 +1064,43 @@ def main():
         # Test Google Vision access
         test_google_vision_access()
     
+    elif command == "deploy":
+        print_header("🚀 DEPLOYMENT PREPARATION")
+        if ENVIRONMENT == 'local':
+            print_status("Cannot deploy from local environment", "error")
+            print_status("Use --env=staging or --env=production", "info")
+            sys.exit(1)
+        
+        if prepare_deployment():
+            print_status("✅ Deployment preparation successful", "success")
+            print_status("System ready for deployment", "success")
+        else:
+            print_status("❌ Deployment preparation failed", "error")
+            sys.exit(1)
+        print()
+        # Test Google Vision access
+        test_google_vision_access()
+    
     elif command == "credentials" or command == "creds":
         print_header("🔑 ENHANCED CREDENTIAL CHECK")
         check_enhanced_credentials()
         print()
+        # Test LLM APIs
+        test_llm_apis()
+        print()
         # Legacy detailed check for compatibility
         check_credentials_detailed()
         test_google_vision_access()
+    
+    elif command == "test-apis" or command == "apis":
+        print_header("🧪 LLM API CONNECTION TESTS")
+        working_apis = test_llm_apis()
+        if working_apis >= 2:
+            print_status("\n🎉 Multi-LLM system ready for full capstone demo!", "success")
+        elif working_apis >= 1:
+            print_status("\n🟡 Basic functionality available with fallbacks", "warning")
+        else:
+            print_status("\n❌ Check your .env file configuration", "error")
     
     elif command == "agents":
         print_header("🤖 AGENT SYSTEM VALIDATION")
@@ -882,9 +1153,11 @@ def main():
         print("  restart    - Restart all servers")
         print("  status     - Complete system health check")
         print("  credentials- Check all API credentials")
+        print("  test-apis  - Test LLM API connections only")
         print("  agents     - Validate agent system")
         print("  database   - Check database system")
         print("  capstone   - Complete capstone validation")
+        print("  deploy     - Prepare for deployment")
         print("  logs       - Show server logs")
         print("  help       - Show detailed help")
         sys.exit(1)
