@@ -16,11 +16,21 @@ from collections import defaultdict
 import re
 
 try:
-    import google.generativeai as genai
+    # Try new google.genai package first
+    import google.genai as genai
     GEMINI_AVAILABLE = True
+    NEW_GENAI_API = True
 except ImportError:
-    GEMINI_AVAILABLE = False
-    logging.warning("Google Generative AI not installed - using mock responses")
+    try:
+        # Fallback to deprecated package
+        import google.generativeai as genai
+        GEMINI_AVAILABLE = True
+        NEW_GENAI_API = False
+        logging.warning("Using deprecated google.generativeai. Consider upgrading to google-genai package.")
+    except ImportError:
+        GEMINI_AVAILABLE = False
+        NEW_GENAI_API = False
+        logging.warning("Google Generative AI not installed - using mock responses")
 
 from config.llm_config import LLMConfig
 
@@ -64,13 +74,22 @@ class ProgressTrackingAgent:
         self.config = LLMConfig.get_agent_config('progress_tracking')
         self.logger = logging.getLogger(__name__)
         
-        # Initialize Gemini client if available
+        # Initialize Gemini client based on available package
         if GEMINI_AVAILABLE and not self.config.get('mock_mode', False):
-            genai.configure(api_key=self.config.get('api_key'))
-            self.model = genai.GenerativeModel(self.config['model'])
+            if NEW_GENAI_API:
+                # Use new google-genai package
+                self.client = genai.Client(api_key=self.config.get('api_key'))
+                self.model_name = 'gemini-2.0-flash-exp'
+                self.logger.info("Initialized with new google-genai package")
+            else:
+                # Use deprecated google.generativeai package
+                genai.configure(api_key=self.config.get('api_key'))
+                self.model = genai.GenerativeModel(self.config['model'])
+                self.logger.warning("Using deprecated google.generativeai package")
             self.use_llm = True
         else:
             self.model = None
+            self.client = None
             self.use_llm = False
             
         # Progress tracking tools
@@ -107,11 +126,27 @@ class ProgressTrackingAgent:
         try:
             self.logger.info(f"Analyzing user progress over {timeframe}")
             
-            # Default data if not provided
+            # Enhanced data handling for real database data
             if not historical_data:
                 historical_data = self._get_demo_historical_data(timeframe)
+                self.logger.info("Using demo historical data")
+            else:
+                # Check if we have database data with meals/A1C but no progress metrics
+                if isinstance(historical_data, dict):
+                    meal_count = len(historical_data.get("meal_sessions", []))
+                    a1c_count = len(historical_data.get("a1c_reports", []))
+                    progress_count = len(historical_data.get("daily_progress", []))
+                    
+                    self.logger.info(f"Database data: {meal_count} meals, {a1c_count} A1C reports, {progress_count} progress entries")
+                    
+                    # If we have meals/A1C but no progress data, generate it
+                    if meal_count > 0 and progress_count == 0:
+                        self.logger.info("Converting meal/A1C data into progress metrics")
+                        historical_data = self._generate_progress_from_meals_and_a1c(historical_data)
+                        
             if not current_goals:
                 current_goals = self._get_demo_goals()
+                self.logger.info("Using demo goals - user can set real goals via Goal Planning")
             
             # Step 1: Process historical data into analytics format (Tool Use)
             processed_timeline = self._process_historical_timeline(historical_data, timeframe)
@@ -271,7 +306,13 @@ class ProgressTrackingAgent:
         """
         LLM Brain: Generate progress insights using Gemini analytics
         """
-        if self.use_llm and self.model:
+        # Check if we have any LLM available (new or old API)
+        has_llm = self.use_llm and (
+            (NEW_GENAI_API and hasattr(self, 'client')) or 
+            (not NEW_GENAI_API and hasattr(self, 'model'))
+        )
+        
+        if has_llm:
             return await self._llm_progress_analysis(metrics, daily_data)
         else:
             return self._mock_progress_analysis(metrics, daily_data)
@@ -284,11 +325,20 @@ class ProgressTrackingAgent:
             # Create analytics prompt
             prompt = self._create_analytics_prompt(metrics, daily_data)
             
-            # Make Gemini API call
-            response = await self.model.generate_content_async(prompt)
+            # Make Gemini API call based on available package
+            if NEW_GENAI_API and hasattr(self, 'client'):
+                # Use new google-genai API (synchronous)
+                response = self.client.models.generate_content(
+                    model=self.model_name,
+                    contents=prompt
+                )
+                insights_text = response.text
+            else:
+                # Use deprecated API (asynchronous)
+                response = await self.model.generate_content_async(prompt)
+                insights_text = response.text
             
             # Parse Gemini response
-            insights_text = response.text
             progress_insights = self._parse_insights_response(insights_text)
             
             self.logger.info("Gemini progress analysis completed")
@@ -930,7 +980,13 @@ class ProgressTrackingAgent:
                                            timeframe: str) -> Dict[str, Any]:
         """Generate AI-powered progress insights"""
         try:
-            if self.use_llm and self.model:
+            # Check if we have any LLM available (new or old API)
+            has_llm = self.use_llm and (
+                (NEW_GENAI_API and hasattr(self, 'client')) or 
+                (not NEW_GENAI_API and hasattr(self, 'model'))
+            )
+            
+            if has_llm:
                 # Use real LLM for insights
                 prompt = f"""
                 Analyze progress trends and goals:
@@ -942,8 +998,19 @@ class ProgressTrackingAgent:
                 Provide personalized insights on progress and recommendations.
                 """
                 
-                response = await self.model.generate_content_async(prompt)
-                return {"ai_insights": response.text, "source": "gemini"}
+                # Make Gemini API call based on available package
+                if NEW_GENAI_API and hasattr(self, 'client'):
+                    # Use new google-genai API (synchronous)
+                    response = self.client.models.generate_content(
+                        model=self.model_name,
+                        contents=prompt
+                    )
+                    return {"ai_insights": response.text, "source": "gemini"}
+                elif hasattr(self, 'model'):
+                    # Use deprecated API (asynchronous)
+                    response = await self.model.generate_content_async(prompt)
+                    return {"ai_insights": response.text, "source": "gemini"}
+                    return {"ai_insights": response.text, "source": "gemini"}
             else:
                 # Mock insights
                 return {
@@ -1036,6 +1103,114 @@ class ProgressTrackingAgent:
                 "id": "a1c_target",
                 "title": "Reduce A1C to 6.8%",
                 "current_value": 8.2,
-                "target_value": 7.0
+                "target_value": 7.0,
+                "status": "active"
+            },
+            {
+                "id": "meal_consistency",
+                "title": "Log 3 meals daily",
+                "current_value": 2.1,
+                "target_value": 3.0,
+                "status": "active"
+            },
+            {
+                "id": "glycemic_control",
+                "title": "Average glucose <140 mg/dL",
+                "current_value": 155,
+                "target_value": 140,
+                "status": "active"
             }
         ]
+    
+    def _generate_progress_from_meals_and_a1c(self, database_data: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """
+        Generate progress timeline from meal sessions and A1C reports
+        """
+        try:
+            meal_sessions = database_data.get("meal_sessions", [])
+            a1c_reports = database_data.get("a1c_reports", [])
+            
+            self.logger.info(f"Generating progress from {len(meal_sessions)} meals and {len(a1c_reports)} A1C reports")
+            
+            # Create daily progress entries from meal data
+            daily_progress = {}
+            
+            for meal in meal_sessions:
+                meal_date = meal.get('meal_date', meal.get('timestamp', '2026-01-20'))[:10]  # Get date part
+                
+                if meal_date not in daily_progress:
+                    daily_progress[meal_date] = {
+                        "date": meal_date,
+                        "meals": [],
+                        "glucose_readings": [],
+                        "exercise_minutes": 20,  # Default exercise
+                        "total_carbs": 0,
+                        "total_calories": 0,
+                        "glycemic_load": 0
+                    }
+                
+                # Add meal data
+                foods = meal.get('detected_foods', [])
+                daily_progress[meal_date]["meals"].extend(foods)
+                
+                # Estimate nutritional values
+                for food in foods:
+                    daily_progress[meal_date]["total_carbs"] += food.get('carbs', 25)
+                    daily_progress[meal_date]["total_calories"] += food.get('calories', 150)
+                    daily_progress[meal_date]["glycemic_load"] += food.get('glycemic_load', 12)
+                
+                # Simulate glucose readings based on meal glycemic impact
+                avg_gl = daily_progress[meal_date]["glycemic_load"] / len(daily_progress[meal_date]["meals"]) if daily_progress[meal_date]["meals"] else 10
+                estimated_glucose = 120 + (avg_gl * 2)  # Simple estimation
+                daily_progress[meal_date]["glucose_readings"].append({
+                    "value": min(estimated_glucose, 180),
+                    "time": "post_meal",
+                    "timestamp": f"{meal_date}T14:00:00"
+                })
+            
+            # Add A1C trend data
+            if a1c_reports:
+                latest_a1c = a1c_reports[0]
+                current_a1c = latest_a1c.get('a1c_value', 7.8)
+                
+                # Add A1C context to recent days
+                for date_key in list(daily_progress.keys())[-7:]:  # Last 7 days
+                    daily_progress[date_key]["a1c_context"] = {
+                        "current_a1c": current_a1c,
+                        "target_a1c": 7.0,
+                        "improvement_needed": max(0, current_a1c - 7.0)
+                    }
+            
+            # Convert to list format expected by progress analysis
+            progress_list = []
+            for date, data in sorted(daily_progress.items()):
+                # Calculate daily score based on meal quality and glucose control
+                meals_count = len(data["meals"])
+                avg_glucose = sum(r["value"] for r in data["glucose_readings"]) / len(data["glucose_readings"]) if data["glucose_readings"] else 140
+                
+                daily_score = 10.0
+                if meals_count < 3: daily_score -= 1.5  # Meal tracking penalty
+                if avg_glucose > 150: daily_score -= 2.0  # High glucose penalty
+                if avg_glucose < 120: daily_score += 1.0   # Good glucose bonus
+                if data["exercise_minutes"] > 30: daily_score += 0.5  # Exercise bonus
+                
+                progress_list.append({
+                    "date": date,
+                    "meals": data["meals"],
+                    "glucose_avg": avg_glucose,
+                    "glucose_readings": data["glucose_readings"],
+                    "exercise_minutes": data["exercise_minutes"],
+                    "daily_score": max(1.0, min(10.0, daily_score)),
+                    "total_carbs": data["total_carbs"],
+                    "glycemic_load": data["glycemic_load"],
+                    "meal_count": meals_count,
+                    "data_source": "generated_from_meals"
+                })
+            
+            self.logger.info(f"Generated {len(progress_list)} daily progress entries from meal/A1C data")
+            return progress_list
+            
+        except Exception as e:
+            self.logger.error(f"Failed to generate progress from meals/A1C: {e}")
+            # Return basic demo data as fallback
+            return self._get_demo_historical_data("30_days")

@@ -697,6 +697,65 @@
             color: var(--text-light);
         }
 
+        .recommendations-section {
+            margin: 2rem 0;
+        }
+
+        .ai-insights-section {
+            margin: 2rem 0;
+        }
+
+        .insight-card {
+            background: linear-gradient(135deg, var(--bg-secondary) 0%, var(--bg-primary) 100%);
+            border: 1px solid var(--border-color);
+            border-left: 4px solid var(--accent-color);
+            padding: 1.5rem;
+            border-radius: var(--border-radius);
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        .insight-text {
+            color: var(--text-secondary);
+            line-height: 1.6;
+            white-space: pre-wrap;
+            font-size: 0.95rem;
+        }
+
+        .achievement-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+
+        .achievement-card {
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-left: 4px solid var(--success-color);
+            padding: 1rem;
+            border-radius: var(--border-radius);
+        }
+
+        .achievement-title {
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 0.5rem;
+        }
+
+        .achievement-description {
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .achievement-date {
+            color: var(--text-light);
+            font-size: 0.8rem;
+            display: flex;
+            align-items: center;
+            gap: 0.25rem;
+        }
+
         .impact-badge {
             background: var(--accent-color);
             color: white;
@@ -1444,7 +1503,7 @@
 
     <script>
         // Configuration
-        const API_BASE = 'http://localhost:8000/api';
+        const API_BASE = 'http://localhost:8080/api';
         let currentImageFile = null;
         let analysisInProgress = false;
 
@@ -2400,38 +2459,11 @@
             showToast('Analyzing progress with Gemini AI...', 'info');
             
             try {
-                // Gather historical data for analysis
+                // Use real user data from database instead of sample data
                 const requestData = {
-                    historical_data: [
-                        // Sample data - in real app, this would come from user's meal logs
-                        {
-                            date: "2026-01-15",
-                            meals: [
-                                { name: "oatmeal", glycemic_load: 16 },
-                                { name: "grilled chicken salad", glycemic_load: 8 }
-                            ],
-                            glucose_avg: 135,
-                            exercise_minutes: 30
-                        },
-                        {
-                            date: "2026-01-16",
-                            meals: [
-                                { name: "brown rice bowl", glycemic_load: 18 },
-                                { name: "vegetable curry", glycemic_load: 12 }
-                            ],
-                            glucose_avg: 142,
-                            exercise_minutes: 45
-                        }
-                    ],
-                    current_goals: [
-                        {
-                            id: "a1c_target",
-                            title: "Reduce A1C to 6.8%",
-                            current_value: 7.2,
-                            target_value: 6.8
-                        }
-                    ],
+                    user_id: "default_user",  // Use the actual user ID
                     timeframe: "30_days"
+                    // Let the backend pull real data from the database
                 };
                 
                 const response = await fetch(`${API_BASE}/track-progress`, {
@@ -2443,21 +2475,42 @@
                 });
                 
                 if (!response.ok) {
-                    // Fallback to demo if real API fails
-                    console.log('Real progress API unavailable, using demo');
-                    await runProgressDemo();
-                    return;
+                    throw new Error(`API call failed: ${response.status} ${response.statusText}`);
                 }
                 
                 const result = await response.json();
-                displayProgressResults(result);
-                switchTab('progress-tab');
-                showToast('✅ Real progress analysis with Gemini AI!', 'success');
+                
+                // Check if the result has the expected structure
+                if (result.status === 'success') {
+                    displayProgressResults(result);
+                    switchTab('progress-tab');
+                    showToast('✅ Real progress analysis with Gemini AI!', 'success');
+                } else {
+                    throw new Error(result.message || 'Invalid API response');
+                }
                 
             } catch (error) {
                 console.error('Progress analysis error:', error);
-                showToast('Using demo progress (LLM not configured)', 'warning');
-                await runProgressDemo();
+                showToast(`Progress analysis failed: ${error.message}`, 'error');
+                // Don't fallback to demo - let user see the actual error
+                
+                // Clear the progress tab content to show error
+                const section = document.querySelector('#progress-tab');
+                section.innerHTML = `
+                    <section class="upload-section">
+                        <h2 class="section-title">
+                            <i class="fas fa-exclamation-triangle"></i>
+                            Progress Analysis Error
+                        </h2>
+                        <div class="error-message">
+                            <p>Unable to load progress data: ${error.message}</p>
+                            <button class="btn btn-primary" onclick="viewProgressReport()">
+                                <i class="fas fa-refresh"></i>
+                                Try Again
+                            </button>
+                        </div>
+                    </section>
+                `;
             }
         }
 
@@ -2481,9 +2534,21 @@
 
         function displayProgressResults(data) {
             const section = document.querySelector('#progress-tab');
-            const progress = data.progress || {};
-            const metrics = progress.metrics || [];
+            
+            // Extract data from the correct API response structure
+            const trends = data.trends?.trends || {};
+            const recommendations = data.recommendations || [];
             const achievements = data.achievements || [];
+            const insights = data.insights || {};
+            const dataPoints = data.data_points || 0;
+            
+            // Convert trends to metrics format for display
+            const metrics = Object.entries(trends).map(([key, value]) => ({
+                name: key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()),
+                value: value.direction || 'stable',
+                confidence: Math.round((value.confidence || 0.5) * 100),
+                trend: value.direction === 'improving' ? 'up' : value.direction === 'declining' ? 'down' : 'stable'
+            }));
             
             section.innerHTML = `
                 <section class="upload-section">
@@ -2497,22 +2562,22 @@
                             <div class="progress-card">
                                 <i class="fas fa-calendar-check"></i>
                                 <div class="progress-info">
-                                    <span class="progress-value">${progress.days_tracked || 28}</span>
+                                    <span class="progress-value">${Math.ceil(dataPoints / 1.4)}</span>
                                     <span class="progress-label">Days Tracked</span>
                                 </div>
                             </div>
                             <div class="progress-card">
                                 <i class="fas fa-utensils"></i>
                                 <div class="progress-info">
-                                    <span class="progress-value">${progress.meals_analyzed || 84}</span>
-                                    <span class="progress-label">Meals Analyzed</span>
+                                    <span class="progress-value">${dataPoints}</span>
+                                    <span class="progress-label">Data Points</span>
                                 </div>
                             </div>
                             <div class="progress-card">
                                 <i class="fas fa-brain"></i>
                                 <div class="progress-info">
-                                    <span class="progress-value">Gemini</span>
-                                    <span class="progress-label">AI Analytics</span>
+                                    <span class="progress-value">${insights.source === 'gemini' ? 'Gemini AI' : 'Analytics'}</span>
+                                    <span class="progress-label">AI Analysis</span>
                                 </div>
                             </div>
                         </div>
@@ -2525,23 +2590,62 @@
                             ${metrics.length > 0 ? metrics.map(metric => `
                                 <div class="recommendation-card">
                                     <div class="recommendation-title">
-                                        <i class="fas fa-chart-bar"></i>
-                                        ${metric.name || 'Metric'}
+                                        <i class="fas fa-chart-${metric.trend === 'up' ? 'line' : metric.trend === 'down' ? 'line-down' : 'bar'}"></i>
+                                        ${metric.name}
                                     </div>
-                                    <div class="recommendation-description">${metric.analysis || 'No analysis available'}</div>
+                                    <div class="recommendation-description">
+                                        Status: <strong style="color: ${metric.trend === 'up' ? 'var(--success-color)' : metric.trend === 'down' ? 'var(--error-color)' : 'var(--warning-color)'}">${metric.value}</strong>
+                                        (${metric.confidence}% confidence)
+                                    </div>
                                     <div class="recommendation-meta">
                                         <div class="meta-item">
-                                            <i class="fas fa-trending-up"></i>
-                                            <span>Trend: ${metric.trend || 'Stable'}</span>
+                                            <i class="fas fa-trending-${metric.trend === 'up' ? 'up' : metric.trend === 'down' ? 'down' : 'right'}"></i>
+                                            <span>Trend: ${metric.value}</span>
                                         </div>
                                         <div class="meta-item">
                                             <i class="fas fa-bullseye"></i>
-                                            <span>${metric.value || 'N/A'}</span>
+                                            <span>Confidence: ${metric.confidence}%</span>
                                         </div>
                                     </div>
                                 </div>
-                            `).join('') : '<p style="text-align: center; color: var(--text-secondary); font-style: italic;">No progress data available. Start tracking meals to see insights!</p>'}
+                            `).join('') : '<p style="text-align: center; color: var(--text-secondary); font-style: italic;">No trend data available. Continue tracking to build insights!</p>'}
                         </div>
+                        
+                        ${recommendations.length > 0 ? `
+                        <div class="recommendations-section">
+                            <h3 style="margin-bottom: 1rem; color: var(--primary-color);">
+                                <i class="fas fa-lightbulb"></i>
+                                AI Recommendations
+                            </h3>
+                            ${recommendations.map(rec => `
+                                <div class="recommendation-card">
+                                    <div class="recommendation-title">
+                                        <i class="fas fa-${rec.type === 'improve' ? 'arrow-up' : rec.type === 'maintain' ? 'check-circle' : 'star'}"></i>
+                                        ${rec.title || 'Recommendation'}
+                                    </div>
+                                    <div class="recommendation-description">${rec.description || 'No description available'}</div>
+                                    <div class="recommendation-meta">
+                                        <div class="meta-item">
+                                            <i class="fas fa-flag"></i>
+                                            <span>Priority: ${rec.priority || 'medium'}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                        ` : ''}
+                        
+                        ${insights.ai_insights ? `
+                        <div class="ai-insights-section">
+                            <h3 style="margin-bottom: 1rem; color: var(--accent-color);">
+                                <i class="fas fa-brain"></i>
+                                AI Insights from ${insights.source === 'gemini' ? 'Gemini' : 'Analytics'}
+                            </h3>
+                            <div class="insight-card">
+                                <div class="insight-text">${insights.ai_insights}</div>
+                            </div>
+                        </div>
+                        ` : ''}
                         
                         ${achievements.length > 0 ? `
                         <div class="achievements">

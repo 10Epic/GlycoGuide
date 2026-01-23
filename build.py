@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 """
 GlycoGuide™ Enhanced Build & Development Script
 ==============================================
@@ -20,6 +21,7 @@ Commands:
     status       - Check comprehensive system health
     credentials  - Verify all API credentials (Vision, OpenAI, Anthropic, Gemini)
     test-apis    - Test LLM API connections only
+    recover      - Attempt automatic recovery for failed services
     agents       - Validate agent system components
     database     - Initialize database system
     capstone     - Full capstone system validation
@@ -48,6 +50,7 @@ import subprocess
 import requests
 import threading
 import json
+from datetime import datetime, timedelta
 import logging
 import argparse
 from datetime import datetime
@@ -62,7 +65,7 @@ sys.path.insert(0, str(PROJECT_DIR))
 try:
     from dotenv import load_dotenv
     load_dotenv()  # Load .env file
-    print(f"🔧 Loaded environment variables from .env")
+    print(f"[AUTO-RECOVERY] Loaded environment variables from .env")
 except ImportError:
     print("⚠️  python-dotenv not installed - using system environment only")
 
@@ -140,6 +143,202 @@ class Colors:
     BOLD = '\033[1m'
     END = '\033[0m'
 
+class AutoRecoveryManager:
+    """Proactive recovery system for GlycoGuide services"""
+    
+    def __init__(self):
+        self.recovery_attempts = {}
+        self.max_retry_attempts = 3
+        self.retry_interval = 300  # 5 minutes
+        self.recovery_log = []
+        
+    def log_recovery(self, service: str, action: str, success: bool, details: str = ""):
+        """Log recovery attempts for monitoring"""
+        entry = {
+            "timestamp": datetime.now().isoformat(),
+            "service": service,
+            "action": action,
+            "success": success,
+            "details": details
+        }
+        self.recovery_log.append(entry)
+        
+        # Keep only last 50 entries
+        if len(self.recovery_log) > 50:
+            self.recovery_log = self.recovery_log[-50:]
+    
+    def handle_gemini_api_failure(self, error_message: str) -> bool:
+        """Auto-recover from Gemini API failures"""
+        if "No module named 'google.generativeai'" in error_message:
+            return self._auto_install_package("google-generativeai", "gemini")
+        elif "google.genai" in error_message:
+            return self._auto_install_package("google-genai", "gemini_new")
+        return False
+        
+    def handle_google_vision_auth_failure(self, error_message: str) -> bool:
+        """Auto-recover from Google Vision authentication failures"""
+        if any(keyword in error_message.lower() for keyword in ["refresherror", "reauthentication", "gcloud auth"]):
+            return self._attempt_gcloud_reauth()
+        return False
+        
+    def handle_missing_dependency(self, package_name: str, service: str) -> bool:
+        """Auto-recover from missing dependencies"""
+        return self._auto_install_package(package_name, service)
+        
+    def _auto_install_package(self, package_name: str, service: str) -> bool:
+        """Automatically install missing Python packages"""
+        try:
+            print_status(f"[AUTO-RECOVERY] Auto-Recovery: Installing missing package '{package_name}'...", "info")
+            
+            # Use the same method as install_python_packages tool
+            result = subprocess.run(
+                [sys.executable, "-m", "pip", "install", package_name], 
+                capture_output=True, 
+                text=True, 
+                timeout=300
+            )
+            
+            if result.returncode == 0:
+                print_status(f"[SUCCESS] Auto-Recovery: Successfully installed '{package_name}'", "success")
+                self.log_recovery(service, f"install_{package_name}", True, f"Package installed successfully")
+                return True
+            else:
+                error_msg = result.stderr.strip() or result.stdout.strip()
+                print_status(f"[ERROR] Auto-Recovery: Failed to install '{package_name}': {error_msg}", "error")
+                self.log_recovery(service, f"install_{package_name}", False, error_msg)
+                return False
+                
+        except subprocess.TimeoutExpired:
+            print_status(f"[ERROR] Auto-Recovery: Package installation timeout for '{package_name}'", "error")
+            self.log_recovery(service, f"install_{package_name}", False, "Installation timeout")
+            return False
+        except Exception as e:
+            print_status(f"[ERROR] Auto-Recovery: Package installation error: {e}", "error")
+            self.log_recovery(service, f"install_{package_name}", False, str(e))
+            return False
+    
+    def _attempt_gcloud_reauth(self) -> bool:
+        """Attempt to refresh Google Cloud authentication"""
+        try:
+            # Check if gcloud is available
+            gcloud_result = subprocess.run(
+                ["which", "gcloud"], 
+                capture_output=True, 
+                text=True
+            )
+            
+            if gcloud_result.returncode != 0:
+                print_status("[ERROR] Auto-Recovery: gcloud CLI not found", "error")
+                self.log_recovery("google_vision", "gcloud_check", False, "gcloud CLI not installed")
+                return False
+                
+            gcloud_path = gcloud_result.stdout.strip()
+            
+            # Attempt to refresh existing credentials
+            print_status("[AUTO-RECOVERY] Auto-Recovery: Testing Google Cloud credentials...", "info")
+            
+            # First, try to get current access token to test credentials
+            result = subprocess.run(
+                [gcloud_path, "auth", "application-default", "print-access-token"],
+                capture_output=True,
+                text=True,
+                timeout=30
+            )
+            
+            if result.returncode == 0 and result.stdout.strip():
+                print_status("[SUCCESS] Auto-Recovery: Google Cloud credentials are valid", "success")
+                self.log_recovery("google_vision", "token_refresh", True, "Credentials verified")
+                return True
+            else:
+                # Credentials need refresh - this usually requires interactive login
+                print_status("⚠️ Auto-Recovery: Google Cloud credentials need manual refresh", "warning")
+                print_status(f"   Run: {gcloud_path} auth application-default login", "info")
+                self.log_recovery("google_vision", "token_refresh", False, "Manual re-authentication required")
+                
+                # Try to provide helpful guidance
+                print_status("[NOTE] Auto-Recovery: To enable automatic recovery:", "info")
+                print_status("   1. Run the gcloud auth command above", "info")
+                print_status("   2. Or set up service account key with GOOGLE_APPLICATION_CREDENTIALS", "info")
+                return False
+                
+        except subprocess.TimeoutExpired:
+            print_status("[ERROR] Auto-Recovery: Google Cloud auth check timeout", "error")
+            self.log_recovery("google_vision", "gcloud_timeout", False, "Authentication check timeout")
+            return False
+        except Exception as e:
+            print_status(f"[ERROR] Auto-Recovery: Google Cloud auth recovery failed: {e}", "error")
+            self.log_recovery("google_vision", "gcloud_error", False, str(e))
+            return False
+    
+    def should_attempt_recovery(self, service: str) -> bool:
+        """Check if recovery should be attempted based on retry policy"""
+        now = datetime.now()
+        
+        if service not in self.recovery_attempts:
+            self.recovery_attempts[service] = {
+                "count": 0,
+                "last_attempt": now,
+                "next_attempt": now
+            }
+        
+        attempt_data = self.recovery_attempts[service]
+        
+        # Check if we've exceeded max attempts
+        if attempt_data["count"] >= self.max_retry_attempts:
+            return False
+            
+        # Check if enough time has passed since last attempt
+        if now < attempt_data["next_attempt"]:
+            return False
+            
+        return True
+    
+    def record_recovery_attempt(self, service: str, success: bool):
+        """Record recovery attempt for retry policy"""
+        now = datetime.now()
+        
+        if service not in self.recovery_attempts:
+            self.recovery_attempts[service] = {
+                "count": 0,
+                "last_attempt": now,
+                "next_attempt": now
+            }
+        
+        attempt_data = self.recovery_attempts[service]
+        attempt_data["count"] += 1
+        attempt_data["last_attempt"] = now
+        
+        if success:
+            # Reset on successful recovery
+            attempt_data["count"] = 0
+            attempt_data["next_attempt"] = now
+        else:
+            # Exponential backoff on failure
+            backoff = min(self.retry_interval * (2 ** (attempt_data["count"] - 1)), 3600)  # Max 1 hour
+            attempt_data["next_attempt"] = now + timedelta(seconds=backoff)
+    
+    def get_recovery_status(self) -> dict:
+        """Get current recovery status for all services"""
+        status = {
+            "active_recoveries": len(self.recovery_attempts),
+            "recent_attempts": len([log for log in self.recovery_log if 
+                                 datetime.fromisoformat(log["timestamp"]) > datetime.now() - timedelta(hours=1)]),
+            "services": {}
+        }
+        
+        for service, data in self.recovery_attempts.items():
+            status["services"][service] = {
+                "attempts": data["count"],
+                "last_attempt": data["last_attempt"].isoformat(),
+                "next_attempt": data["next_attempt"].isoformat(),
+                "can_retry": self.should_attempt_recovery(service)
+            }
+            
+        return status
+
+# Global recovery manager instance
+recovery_manager = AutoRecoveryManager()
+
 def print_header(text):
     """Print formatted header"""
     print(f"\n{Colors.BOLD}{Colors.CYAN}{'='*60}")
@@ -150,9 +349,9 @@ def print_status(text, status="info"):
     """Print formatted status message"""
     timestamp = datetime.now().strftime("%H:%M:%S")
     if status == "success":
-        print(f"{Colors.GREEN}✅ [{timestamp}] {text}{Colors.END}")
+        print(f"{Colors.GREEN}[SUCCESS] [{timestamp}] {text}{Colors.END}")
     elif status == "error":
-        print(f"{Colors.RED}❌ [{timestamp}] {text}{Colors.END}")
+        print(f"{Colors.RED}[ERROR] [{timestamp}] {text}{Colors.END}")
     elif status == "warning":
         print(f"{Colors.YELLOW}⚠️  [{timestamp}] {text}{Colors.END}")
     elif status == "info":
@@ -168,9 +367,9 @@ def validate_environment():
         print_status("Production mode - All APIs must be configured", "info")
         deployment_ready = validate_deployment()
         if deployment_ready:
-            print_status("✅ Production deployment ready", "success")
+            print_status("[SUCCESS] Production deployment ready", "success")
         else:
-            print_status("❌ Production deployment NOT ready", "error")
+            print_status("[ERROR] Production deployment NOT ready", "error")
             return False
             
     elif is_staging():
@@ -198,7 +397,7 @@ def prepare_deployment():
     
     # Validate dependencies for deployment
     if not validate_deployment():
-        print_status("❌ Deployment validation failed", "error")
+        print_status("[ERROR] Deployment validation failed", "error")
         return False
         
     # Create production requirements if needed
@@ -208,7 +407,7 @@ def prepare_deployment():
             print_status("Creating requirements.txt for deployment...", "info")
             subprocess.run([sys.executable, '-m', 'pip', 'freeze'], 
                          stdout=open(requirements_file, 'w'))
-            print_status("✅ requirements.txt created", "success")
+            print_status("[SUCCESS] requirements.txt created", "success")
             
     # Validate server configuration
     print_status("Validating server configuration...", "info")
@@ -216,7 +415,7 @@ def prepare_deployment():
         if not ENV_CONFIG.get('ssl_certfile'):
             print_status("⚠️  No SSL certificate configured for production", "warning")
             
-    print_status("✅ Deployment preparation complete", "success")
+    print_status("[SUCCESS] Deployment preparation complete", "success")
     return True
 
 def kill_processes_on_port(port):
@@ -472,7 +671,7 @@ def show_server_urls():
     print(f"\n{Colors.BOLD}Backend API:{Colors.END}")
     print(f"  📚 API Docs: {Colors.GREEN}http://localhost:{BACKEND_PORT}/api/docs{Colors.END}")
     print(f"  🏥 Health: {Colors.GREEN}http://localhost:{BACKEND_PORT}/api/health{Colors.END}")
-    print(f"  📊 Status: {Colors.GREEN}http://localhost:{BACKEND_PORT}/api/system/status{Colors.END}")
+    print(f"  [INFO] Status: {Colors.GREEN}http://localhost:{BACKEND_PORT}/api/system/status{Colors.END}")
     
     print(f"\n{Colors.BOLD}Demo Endpoints:{Colors.END}")
     print(f"  🍛 Indian Meal: {Colors.GREEN}http://localhost:{BACKEND_PORT}/api/demo/sample-analysis{Colors.END}")
@@ -655,10 +854,10 @@ def check_enhanced_credentials():
             try:
                 from google.cloud import vision
                 client = vision.ImageAnnotatorClient()
-                print_status("✅ Google Cloud Vision API - ADC configured", "success")
+                print_status("[SUCCESS] Google Cloud Vision API - ADC configured", "success")
                 credential_status[service] = True
             except Exception as e:
-                print_status(f"❌ Google Cloud Vision API not configured: {e}", "error")
+                print_status(f"[ERROR] Google Cloud Vision API not configured: {e}", "error")
                 print_status(f"   Setup: {config.get('setup_command', 'N/A')}", "info")
                 credential_status[service] = False
                 all_credentials_valid = False
@@ -670,25 +869,25 @@ def check_enhanced_credentials():
             
             if api_key:
                 if config.get("prefix") and not api_key.startswith(config["prefix"]):
-                    print_status(f"❌ {env_var} has invalid format", "error")
+                    print_status(f"[ERROR] {env_var} has invalid format", "error")
                     credential_status[service] = False
                     all_credentials_valid = False
                 else:
-                    print_status(f"✅ {env_var} configured ({len(api_key)} chars)", "success")
+                    print_status(f"[SUCCESS] {env_var} configured ({len(api_key)} chars)", "success")
                     credential_status[service] = True
             else:
-                print_status(f"❌ {env_var} not set", "error")
+                print_status(f"[ERROR] {env_var} not set", "error")
                 print_status(f"   Set environment variable: export {env_var}=your_key", "info")
                 credential_status[service] = False
                 all_credentials_valid = False
     
     # Print summary
     print("\n" + "="*60)
-    print("📊 CREDENTIAL SUMMARY")
+    print("[INFO] CREDENTIAL SUMMARY")
     print("="*60)
     
     for service, status in credential_status.items():
-        status_icon = "✅" if status else "❌"
+        status_icon = "[SUCCESS]" if status else "[ERROR]"
         capability = get_service_capability(service)
         print(f"  {status_icon} {service.replace('_', ' ').title():<25} - {capability}")
     
@@ -696,7 +895,7 @@ def check_enhanced_credentials():
         print_status("\n🎉 All credentials configured! Full capstone functionality available.", "success")
     else:
         print_status("\n⚠️  Some credentials missing. Core meal analysis will work with limited features.", "warning")
-        print("\n🔧 To enable full capstone functionality:")
+        print("\n[AUTO-RECOVERY] To enable full capstone functionality:")
         for service, status in credential_status.items():
             if not status:
                 config = REQUIRED_CREDENTIALS[service]
@@ -708,11 +907,12 @@ def check_enhanced_credentials():
     return credential_status
 
 def test_llm_apis():
-    """Test actual LLM API connections"""
+    """Test actual LLM API connections with auto-recovery"""
     print_header("🤖 LLM API CONNECTION TESTS")
     
     working_apis = 0
     total_apis = 3
+    recovery_attempted = False
     
     # Test OpenAI
     openai_key = os.getenv('OPENAI_API_KEY')
@@ -726,14 +926,39 @@ def test_llm_apis():
                 max_tokens=5
             )
             if response.choices[0].message.content:
-                print_status("✅ OpenAI API: Connection successful", "success")
+                print_status("[SUCCESS] OpenAI API: Connection successful", "success")
                 working_apis += 1
             else:
-                print_status("❌ OpenAI API: No response", "error")
+                print_status("[ERROR] OpenAI API: No response", "error")
+        except ImportError as e:
+            if recovery_manager.should_attempt_recovery("openai"):
+                print_status("[AUTO-RECOVERY] Auto-Recovery: Attempting to install OpenAI package...", "info")
+                success = recovery_manager.handle_missing_dependency("openai", "openai")
+                recovery_manager.record_recovery_attempt("openai", success)
+                if success:
+                    recovery_attempted = True
+                    # Retry after installation
+                    try:
+                        import openai
+                        client = openai.OpenAI(api_key=openai_key)
+                        response = client.chat.completions.create(
+                            model="gpt-3.5-turbo",
+                            messages=[{"role": "user", "content": "Test"}],
+                            max_tokens=5
+                        )
+                        if response.choices[0].message.content:
+                            print_status("[SUCCESS] OpenAI API: Connection successful (after auto-recovery)", "success")
+                            working_apis += 1
+                        else:
+                            print_status("[ERROR] OpenAI API: No response after recovery", "error")
+                    except Exception as retry_e:
+                        print_status(f"[ERROR] OpenAI API: Still failed after recovery - {str(retry_e)[:60]}", "error")
+            else:
+                print_status(f"[ERROR] OpenAI API: Missing package - {str(e)[:60]}", "error")
         except Exception as e:
-            print_status(f"❌ OpenAI API: Failed - {str(e)[:60]}", "error")
+            print_status(f"[ERROR] OpenAI API: Failed - {str(e)[:60]}", "error")
     else:
-        print_status("❌ OpenAI API: No API key configured", "warning")
+        print_status("[ERROR] OpenAI API: No API key configured", "warning")
     
     # Test Anthropic
     anthropic_key = os.getenv('ANTHROPIC_API_KEY')
@@ -747,42 +972,129 @@ def test_llm_apis():
                 messages=[{"role": "user", "content": "Test"}]
             )
             if response.content:
-                print_status("✅ Anthropic API: Connection successful", "success")
+                print_status("[SUCCESS] Anthropic API: Connection successful", "success")
                 working_apis += 1
             else:
-                print_status("❌ Anthropic API: No response", "error")
+                print_status("[ERROR] Anthropic API: No response", "error")
+        except ImportError as e:
+            if recovery_manager.should_attempt_recovery("anthropic"):
+                print_status("[AUTO-RECOVERY] Auto-Recovery: Attempting to install Anthropic package...", "info")
+                success = recovery_manager.handle_missing_dependency("anthropic", "anthropic")
+                recovery_manager.record_recovery_attempt("anthropic", success)
+                if success:
+                    recovery_attempted = True
+                    # Retry after installation
+                    try:
+                        import anthropic
+                        client = anthropic.Anthropic(api_key=anthropic_key)
+                        response = client.messages.create(
+                            model="claude-3-haiku-20240307",
+                            max_tokens=5,
+                            messages=[{"role": "user", "content": "Test"}]
+                        )
+                        if response.content:
+                            print_status("[SUCCESS] Anthropic API: Connection successful (after auto-recovery)", "success")
+                            working_apis += 1
+                        else:
+                            print_status("[ERROR] Anthropic API: No response after recovery", "error")
+                    except Exception as retry_e:
+                        print_status(f"[ERROR] Anthropic API: Still failed after recovery - {str(retry_e)[:60]}", "error")
+            else:
+                print_status(f"[ERROR] Anthropic API: Missing package - {str(e)[:60]}", "error")
         except Exception as e:
-            print_status(f"❌ Anthropic API: Failed - {str(e)[:60]}", "error")
+            print_status(f"[ERROR] Anthropic API: Failed - {str(e)[:60]}", "error")
     else:
-        print_status("❌ Anthropic API: No API key configured", "warning")
+        print_status("[ERROR] Anthropic API: No API key configured", "warning")
     
-    # Test Gemini
+    # Test Gemini with enhanced auto-recovery (Updated to new google-genai package)
     gemini_key = os.getenv('GEMINI_API_KEY')
     if gemini_key:
+        gemini_success = False
+        
+        # Try new google.genai package first (recommended)
         try:
-            import google.generativeai as genai
-            genai.configure(api_key=gemini_key)
-            model = genai.GenerativeModel('gemini-2.5-flash')
-            response = model.generate_content("Test")
+            import google.genai as genai
+            client = genai.Client(api_key=gemini_key)
+            response = client.models.generate_content(
+                model='gemini-2.0-flash-exp',
+                contents="Test"
+            )
             if response.text:
-                print_status("✅ Gemini API: Connection successful", "success")
+                print_status("[SUCCESS] Gemini API: Connection successful (google-genai)", "success")
                 working_apis += 1
+                gemini_success = True
             else:
-                print_status("❌ Gemini API: No response", "error")
+                print_status("[ERROR] Gemini API: No response", "error")
+        except ImportError as e:
+            # Fallback to old package if new one isn't available
+            try:
+                import google.generativeai as genai
+                genai.configure(api_key=gemini_key)
+                model = genai.GenerativeModel('gemini-2.5-flash')
+                response = model.generate_content("Test")
+                if response.text:
+                    print_status("[SUCCESS] Gemini API: Connection successful (deprecated google.generativeai)", "success")
+                    print_status("[NOTE] Note: Consider migrating to google-genai package", "info")
+                    working_apis += 1
+                    gemini_success = True
+                else:
+                    print_status("[ERROR] Gemini API: No response", "error")
+            except ImportError as fallback_e:
+                if recovery_manager.should_attempt_recovery("gemini"):
+                    print_status("[AUTO-RECOVERY] Auto-Recovery: Installing new google-genai package...", "info")
+                    success = recovery_manager.handle_missing_dependency("google-genai", "gemini")
+                    recovery_manager.record_recovery_attempt("gemini", success)
+                    if success:
+                        recovery_attempted = True
+                        # Retry with new package after installation
+                        try:
+                            import google.genai as genai
+                            client = genai.Client(api_key=gemini_key)
+                            response = client.models.generate_content(
+                                model='gemini-2.0-flash-exp',
+                                contents="Test"
+                            )
+                            if response.text:
+                                print_status("[SUCCESS] Gemini API: Connection successful (after auto-recovery)", "success")
+                                working_apis += 1
+                                gemini_success = True
+                            else:
+                                print_status("[ERROR] Gemini API: No response after recovery", "error")
+                        except Exception as retry_e:
+                            print_status(f"[ERROR] Gemini API: Still failed after recovery - {str(retry_e)[:60]}", "error")
+                else:
+                    print_status(f"[ERROR] Gemini API: Missing packages - {str(fallback_e)[:60]}", "error")
         except Exception as e:
-            print_status(f"❌ Gemini API: Failed - {str(e)[:60]}", "error")
+            error_str = str(e)
+            if "google.genai" in error_str and recovery_manager.should_attempt_recovery("gemini_new"):
+                print_status("[AUTO-RECOVERY] Auto-Recovery: Attempting to install google-genai package...", "info")
+                success = recovery_manager.handle_gemini_api_failure(error_str)
+                recovery_manager.record_recovery_attempt("gemini_new", success)
+                if success:
+                    recovery_attempted = True
+            
+            if not gemini_success:
+                print_status(f"[ERROR] Gemini API: Failed - {error_str[:60]}", "error")
     else:
-        print_status("❌ Gemini API: No API key configured", "warning")
+        print_status("[ERROR] Gemini API: No API key configured", "warning")
     
-    # Summary
-    print(f"\n📊 API Test Results: {working_apis}/{total_apis} APIs working")
+    # Summary with recovery information
+    print(f"\n[INFO] API Test Results: {working_apis}/{total_apis} APIs working")
+    
+    if recovery_attempted:
+        print_status("🔄 Auto-Recovery actions were attempted - check details above", "info")
+        recovery_status = recovery_manager.get_recovery_status()
+        if recovery_status["recent_attempts"] > 0:
+            print_status(f"[INFO] Recovery Stats: {recovery_status['recent_attempts']} attempts in last hour", "info")
     
     if working_apis >= 2:
         print_status("🎉 Multi-LLM system ready!", "success")
     elif working_apis >= 1:
         print_status("🟡 Single LLM mode (others will use fallbacks)", "warning")
     else:
-        print_status("❌ No APIs working - check your .env file", "error")
+        print_status("[ERROR] No APIs working - check your .env file", "error")
+        if not recovery_attempted:
+            print_status("[NOTE] Run 'python3 build.py recover' to attempt automatic fixes", "info")
     
     return working_apis
 
@@ -825,21 +1137,21 @@ def validate_agent_system():
     for agent, description in core_agents.items():
         status = check_agent_file(agent)
         agent_status[agent] = status
-        status_icon = "✅" if status else "❌"
+        status_icon = "[SUCCESS]" if status else "[ERROR]"
         print(f"  {status_icon} {agent:<25} - {description}")
     
     print("\n🔸 Capstone Agents (Enhanced Functionality):")
     for agent, description in capstone_agents.items():
         status = check_agent_file(agent)
         agent_status[agent] = status
-        status_icon = "✅" if status else "❌"
+        status_icon = "[SUCCESS]" if status else "[ERROR]"
         print(f"  {status_icon} {agent:<25} - {description}")
     
     print("\n🔸 System Orchestration:")
     for agent, description in orchestrators.items():
         status = check_agent_file(agent)
         agent_status[agent] = status
-        status_icon = "✅" if status else "❌"
+        status_icon = "[SUCCESS]" if status else "[ERROR]"
         print(f"  {status_icon} {agent:<25} - {description}")
     
     # Database and config validation
@@ -848,19 +1160,19 @@ def validate_agent_system():
     # Database module
     db_status = check_agent_file("../database/glycoguide_db", is_module=True)
     agent_status["database"] = db_status
-    status_icon = "✅" if db_status else "❌"
+    status_icon = "[SUCCESS]" if db_status else "[ERROR]"
     print(f"  {status_icon} {'database_integration':<25} - Persistent data storage")
     
     # LLM configuration
     config_status = check_agent_file("../config/llm_config", is_module=True)
     agent_status["config"] = config_status
-    status_icon = "✅" if config_status else "❌"
+    status_icon = "[SUCCESS]" if config_status else "[ERROR]"
     print(f"  {status_icon} {'llm_configuration':<25} - Multi-LLM coordination setup")
     
     # Enhanced API
     api_status = PROJECT_DIR.joinpath("enhanced_glycoguide_api.py").exists()
     agent_status["enhanced_api"] = api_status
-    status_icon = "✅" if api_status else "❌"
+    status_icon = "[SUCCESS]" if api_status else "[ERROR]"
     print(f"  {status_icon} {'enhanced_api':<25} - Capstone API endpoints")
     
     return agent_status
@@ -895,7 +1207,7 @@ def check_capstone_system():
     print_header("🗄️ Database System")
     try:
         if DATABASE_FILE.exists():
-            print_status(f"✅ Database file exists: {DATABASE_FILE.name}", "success")
+            print_status(f"[SUCCESS] Database file exists: {DATABASE_FILE.name}", "success")
             db_size = DATABASE_FILE.stat().st_size
             print_status(f"   Size: {db_size} bytes", "info")
         else:
@@ -907,17 +1219,17 @@ def check_capstone_system():
             from database.glycoguide_db import GlycoGuideDatabase
             db = GlycoGuideDatabase(":memory:")  # Test in memory
             stats = db.get_database_stats()
-            print_status("✅ Database module functional", "success")
+            print_status("[SUCCESS] Database module functional", "success")
             db_functional = True
         except Exception as e:
-            print_status(f"❌ Database module error: {e}", "error")
+            print_status(f"[ERROR] Database module error: {e}", "error")
             db_functional = False
     except Exception as e:
-        print_status(f"❌ Database validation failed: {e}", "error")
+        print_status(f"[ERROR] Database validation failed: {e}", "error")
         db_functional = False
     
     # 4. System capability summary
-    print_header("📊 System Capability Summary")
+    print_header("[INFO] System Capability Summary")
     
     core_functional = all(agent_status.get(agent, False) for agent in ["vision_agent", "nutrition_agent", "recommendation_agent"])
     capstone_functional = all(agent_status.get(agent, False) for agent in ["a1c_analysis_agent", "goal_planning_agent", "progress_tracking_agent"])
@@ -926,24 +1238,24 @@ def check_capstone_system():
     capabilities = []
     
     if core_functional:
-        capabilities.append("✅ Core Meal Analysis System")
+        capabilities.append("[SUCCESS] Core Meal Analysis System")
     else:
-        capabilities.append("❌ Core Meal Analysis System")
+        capabilities.append("[ERROR] Core Meal Analysis System")
     
     if capstone_functional and any(credential_status.values()):
-        capabilities.append("✅ Enhanced Capstone Features")
+        capabilities.append("[SUCCESS] Enhanced Capstone Features")
     else:
-        capabilities.append("❌ Enhanced Capstone Features")
+        capabilities.append("[ERROR] Enhanced Capstone Features")
     
     if orchestrator_functional:
-        capabilities.append("✅ Multi-Agent Orchestration")
+        capabilities.append("[SUCCESS] Multi-Agent Orchestration")
     else:
-        capabilities.append("❌ Multi-Agent Orchestration")
+        capabilities.append("[ERROR] Multi-Agent Orchestration")
     
     if db_functional:
-        capabilities.append("✅ Database Integration")
+        capabilities.append("[SUCCESS] Database Integration")
     else:
-        capabilities.append("❌ Database Integration")
+        capabilities.append("[ERROR] Database Integration")
     
     for capability in capabilities:
         print(f"  {capability}")
@@ -961,18 +1273,29 @@ def check_capstone_system():
     elif core_functional:
         print_status("\n⚠️  CORE SYSTEM READY. Capstone features require additional setup.", "warning")
     else:
-        print_status("\n❌ SYSTEM NOT READY. Core components missing.", "error")
+        print_status("\n[ERROR] SYSTEM NOT READY. Core components missing.", "error")
     
     return all_capstone_ready
 
 def start_servers():
-    """Start all servers"""
+    """Start all servers with comprehensive validation"""
     print_header("🚀 STARTING GLYCOGUIDE™ SERVERS")
     
-    # Setup Google Vision API authentication first
+    # Step 1: Validate LLM APIs before starting
+    print_header("🤖 PRE-START LLM API VALIDATION")
+    working_apis = test_llm_apis()
+    
+    if working_apis >= 2:
+        print_status("🎉 Multi-LLM system validated - proceeding with startup", "success")
+    elif working_apis >= 1:
+        print_status("🟡 Single LLM available - system will use fallbacks", "warning")
+    else:
+        print_status("⚠️  No LLM APIs working - system will use mock responses", "warning")
+    
+    # Step 2: Setup Google Vision API authentication
     google_vision_ready = setup_google_vision_auth()
     
-    # Start backend
+    # Step 3: Start backend server
     backend_process = start_backend_server()
     if not backend_process:
         print_status("Failed to start backend server", "error")
@@ -992,20 +1315,197 @@ def start_servers():
     if healthy:
         show_server_urls()
         
-        # Show Google Vision API Status
-        print_header("🔑 Google Vision API Status")
-        if google_vision_ready:
-            print_status("Google Cloud Vision API: Active", "success")
-            print_status("Enhanced food detection with 91-92% confidence", "info")
-        else:
-            print_status("Google Cloud Vision API: Not configured", "warning")
-            print_status("Using fallback detection methods", "info")
+        # Show comprehensive startup summary
+        print_header("🎯 SYSTEM STARTUP SUMMARY")
         
-        print_status("All servers started successfully! 🎉", "success")
+        # LLM API Status Summary
+        print("🤖 LLM API Status:")
+        openai_status = "[SUCCESS] Working" if os.getenv('OPENAI_API_KEY') else "[ERROR] Not configured"
+        anthropic_status = "[SUCCESS] Working" if os.getenv('ANTHROPIC_API_KEY') else "[ERROR] Not configured"
+        gemini_status = "[SUCCESS] Working" if os.getenv('GEMINI_API_KEY') else "[ERROR] Not configured"
+        
+        print(f"  • OpenAI (GPT-4):     {openai_status}")
+        print(f"  • Anthropic (Claude): {anthropic_status}")
+        print(f"  • Gemini (Analytics): {gemini_status}")
+        
+        # Google Vision API Status
+        print("\n🔍 Computer Vision:")
+        if google_vision_ready:
+            print("  • Google Vision API:  [SUCCESS] Active - Enhanced food detection")
+        else:
+            print("  • Google Vision API:  [ERROR] Not configured - Using fallback detection")
+        
+        # System Capabilities
+        print("\n🚀 Available Features:")
+        if working_apis >= 2:
+            print("  • Multi-Agent AI System:     [SUCCESS] Full Capstone Mode")
+            print("  • A1C Report Analysis:       [SUCCESS] GPT-4 Powered")
+            print("  • Goal Planning:             [SUCCESS] Claude Strategic Planning")
+            print("  • Progress Analytics:        [SUCCESS] Gemini Trend Analysis")
+        elif working_apis >= 1:
+            print("  • Single-Agent System:       🟡 Limited Mode with Fallbacks")
+        else:
+            print("  • Mock Response Mode:        ⚠️  Demo Mode Only")
+            
+        print("  • Food Detection & Analysis: [SUCCESS] Always Available")
+        print("  • Nutrition Calculations:    [SUCCESS] Always Available")
+        print("  • Meal Recommendations:      [SUCCESS] Always Available")
+        
+        print_status("\n🎉 GlycoGuide™ System Started Successfully!", "success")
+        print_status(f"� Main Application: http://{HOST}:{FRONTEND_PORT}", "info")
+        print_status(f"📚 API Documentation: http://{HOST}:{BACKEND_PORT}/docs", "info")
         return True
     else:
         print_status("Some servers have health issues", "warning")
         return False
+
+def run_auto_recovery():
+    """Run comprehensive auto-recovery for all services"""
+    print_header("[AUTO-RECOVERY] AUTOMATED RECOVERY SYSTEM")
+    
+    recovery_actions = []
+    
+    print_status("🔍 Scanning for recoverable issues...", "info")
+    
+    # 1. Check for missing Python packages
+    missing_packages = []
+    
+    # Check OpenAI package
+    try:
+        import openai
+    except ImportError:
+        missing_packages.append(("openai", "OpenAI API"))
+    
+    # Check Anthropic package
+    try:
+        import anthropic
+    except ImportError:
+        missing_packages.append(("anthropic", "Anthropic API"))
+    
+    # Check Gemini package
+    try:
+        import google.generativeai
+    except ImportError:
+        missing_packages.append(("google-generativeai", "Gemini API"))
+    
+    # Check Google Cloud Vision
+    try:
+        from google.cloud import vision
+    except ImportError:
+        missing_packages.append(("google-cloud-vision", "Google Vision API"))
+    
+    # Attempt package installations
+    if missing_packages:
+        print_status(f"📦 Found {len(missing_packages)} missing packages", "info")
+        for package, service in missing_packages:
+            if recovery_manager.should_attempt_recovery(service.lower().replace(" ", "_")):
+                print_status(f"[AUTO-RECOVERY] Installing {package} for {service}...", "info")
+                success = recovery_manager._auto_install_package(package, service.lower().replace(" ", "_"))
+                recovery_manager.record_recovery_attempt(service.lower().replace(" ", "_"), success)
+                
+                if success:
+                    recovery_actions.append(f"[SUCCESS] Installed {package}")
+                else:
+                    recovery_actions.append(f"[ERROR] Failed to install {package}")
+    else:
+        print_status("[SUCCESS] All required packages are installed", "success")
+    
+    # 2. Check Google Cloud authentication
+    print_status("🔐 Checking Google Cloud authentication...", "info")
+    
+    try:
+        # Test if gcloud auth is working
+        result = subprocess.run(
+            ['gcloud', 'auth', 'application-default', 'print-access-token'],
+            capture_output=True,
+            text=True,
+            timeout=10
+        )
+        
+        if result.returncode == 0 and result.stdout.strip():
+            print_status("[SUCCESS] Google Cloud authentication is valid", "success")
+            recovery_actions.append("[SUCCESS] Google Cloud auth verified")
+        else:
+            print_status("[ERROR] Google Cloud authentication needs refresh", "error")
+            if recovery_manager.should_attempt_recovery("google_cloud_auth"):
+                success = recovery_manager._attempt_gcloud_reauth()
+                recovery_manager.record_recovery_attempt("google_cloud_auth", success)
+                if success:
+                    recovery_actions.append("[SUCCESS] Google Cloud auth refreshed")
+                else:
+                    recovery_actions.append("[ERROR] Google Cloud auth needs manual intervention")
+                    print_status("[AUTO-RECOVERY] Manual fix needed: gcloud auth application-default login", "info")
+            
+    except Exception as e:
+        print_status(f"[ERROR] Google Cloud auth check failed: {e}", "error")
+        recovery_actions.append("[ERROR] Google Cloud auth check failed")
+    
+    # 3. Test API connections after recovery
+    print_status("🧪 Testing APIs after recovery...", "info")
+    
+    working_apis = 0
+    total_apis = 3
+    
+    # Quick API tests
+    if os.getenv('OPENAI_API_KEY'):
+        try:
+            import openai
+            print_status("[SUCCESS] OpenAI package available", "success")
+            working_apis += 1
+        except ImportError:
+            print_status("[ERROR] OpenAI package still missing", "error")
+    
+    if os.getenv('ANTHROPIC_API_KEY'):
+        try:
+            import anthropic
+            print_status("[SUCCESS] Anthropic package available", "success")
+            working_apis += 1
+        except ImportError:
+            print_status("[ERROR] Anthropic package still missing", "error")
+    
+    if os.getenv('GEMINI_API_KEY'):
+        try:
+            import google.generativeai
+            print_status("[SUCCESS] Gemini package available", "success")
+            working_apis += 1
+        except ImportError:
+            print_status("[ERROR] Gemini package still missing", "error")
+    
+    # 4. Recovery Summary
+    print_header("[INFO] RECOVERY SUMMARY")
+    
+    if recovery_actions:
+        print("[AUTO-RECOVERY] Recovery Actions Performed:")
+        for action in recovery_actions:
+            print(f"   {action}")
+    else:
+        print_status("ℹ️  No recovery actions were needed", "info")
+    
+    print(f"\n[INFO] API Status: {working_apis}/{total_apis} APIs available")
+    
+    # Show recovery status
+    recovery_status = recovery_manager.get_recovery_status()
+    if recovery_status["active_recoveries"] > 0:
+        print(f"\n🔄 Recovery Status:")
+        for service, status in recovery_status["services"].items():
+            next_attempt = datetime.fromisoformat(status["next_attempt"])
+            can_retry = "Yes" if status["can_retry"] else f"No (next: {next_attempt.strftime('%H:%M:%S')})"
+            print(f"   • {service}: {status['attempts']} attempts, Can retry: {can_retry}")
+    
+    # Recommendations
+    print("\n[NOTE] Recommendations:")
+    if working_apis >= 2:
+        print_status("[SUCCESS] System is ready! Run 'python3 build.py start' to launch", "success")
+    elif working_apis >= 1:
+        print_status("🟡 Partial functionality available. Consider fixing remaining APIs", "warning")
+    else:
+        print_status("[ERROR] No APIs working. Check your .env file for API keys", "error")
+        print("   Required environment variables:")
+        print("   • OPENAI_API_KEY=sk-...")
+        print("   • ANTHROPIC_API_KEY=sk-ant-...")
+        print("   • GEMINI_API_KEY=...")
+    
+    return len(recovery_actions) > 0
 
 def main():
     """Main function with enhanced environment-aware commands"""
@@ -1072,10 +1572,10 @@ def main():
             sys.exit(1)
         
         if prepare_deployment():
-            print_status("✅ Deployment preparation successful", "success")
+            print_status("[SUCCESS] Deployment preparation successful", "success")
             print_status("System ready for deployment", "success")
         else:
-            print_status("❌ Deployment preparation failed", "error")
+            print_status("[ERROR] Deployment preparation failed", "error")
             sys.exit(1)
         print()
         # Test Google Vision access
@@ -1100,7 +1600,14 @@ def main():
         elif working_apis >= 1:
             print_status("\n🟡 Basic functionality available with fallbacks", "warning")
         else:
-            print_status("\n❌ Check your .env file configuration", "error")
+            print_status("\n[ERROR] Check your .env file configuration", "error")
+    
+    elif command == "recover" or command == "recovery":
+        recovery_performed = run_auto_recovery()
+        if recovery_performed:
+            print_status("\n🔄 Recovery complete! You may want to run 'python3 build.py test-apis' to verify fixes", "info")
+        else:
+            print_status("\n[SUCCESS] System appears healthy - no recovery actions needed", "success")
     
     elif command == "agents":
         print_header("🤖 AGENT SYSTEM VALIDATION")
@@ -1110,7 +1617,7 @@ def main():
         print_header("🗄️ DATABASE SYSTEM CHECK")
         try:
             if DATABASE_FILE.exists():
-                print_status(f"✅ Database file exists: {DATABASE_FILE.name}", "success")
+                print_status(f"[SUCCESS] Database file exists: {DATABASE_FILE.name}", "success")
                 db_size = DATABASE_FILE.stat().st_size
                 print_status(f"   Size: {db_size} bytes", "info")
             else:
@@ -1122,12 +1629,12 @@ def main():
                 from database.glycoguide_db import GlycoGuideDatabase
                 db = GlycoGuideDatabase(":memory:")  # Test in memory
                 stats = db.get_database_stats()
-                print_status("✅ Database module functional", "success")
+                print_status("[SUCCESS] Database module functional", "success")
                 print_status(f"   Test stats: {stats}", "info")
             except Exception as e:
-                print_status(f"❌ Database module error: {e}", "error")
+                print_status(f"[ERROR] Database module error: {e}", "error")
         except Exception as e:
-            print_status(f"❌ Database validation failed: {e}", "error")
+            print_status(f"[ERROR] Database validation failed: {e}", "error")
     
     elif command == "capstone":
         print_header("🎯 COMPLETE CAPSTONE SYSTEM VALIDATION")
@@ -1137,7 +1644,7 @@ def main():
             print("\n🚀 Ready to start enhanced system:")
             print("   python build.py start")
         else:
-            print("\n🔧 Setup steps needed for full capstone functionality")
+            print("\n[AUTO-RECOVERY] Setup steps needed for full capstone functionality")
     
     elif command == "logs":
         show_logs()

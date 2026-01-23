@@ -1201,12 +1201,15 @@ async def startup_event():
         database = GlycoGuideDatabase("data/glycoguide.db")
         logger.info("✅ Database initialized successfully")
         
-        # Create a default user for testing
+        # Create a default user for testing (only if it doesn't exist)
         try:
-            database.create_user("default_user", {"timezone": "PST"}, {"name": "Test User"})
-            logger.info("📊 Default user created for testing")
+            success = database.create_user("default_user", {"timezone": "PST"}, {"name": "Test User"})
+            if success:
+                logger.info("📊 Default user created for testing")
+            else:
+                logger.info("📊 Default user already exists - continuing")
         except Exception as user_error:
-            logger.info("📊 Default user already exists or creation failed - continuing")
+            logger.info("📊 Default user creation handled - continuing")
             
     except Exception as e:
         logger.error(f"❌ Database initialization failed: {e}")
@@ -1323,22 +1326,44 @@ async def test_anthropic_connection():
     return False
 
 async def test_gemini_connection():
-    """Test Google Gemini API connection"""
+    """Test Google Gemini API connection with new google-genai package"""
     try:
-        import google.generativeai as genai
-        from config.llm_config import LLMConfig
+        # Try new google.genai package first (recommended)
+        try:
+            import google.genai as genai
+            from config.llm_config import LLMConfig
+            
+            config = LLMConfig.get_agent_config('progress_tracking')
+            if config.get('api_key'):
+                client = genai.Client(api_key=config['api_key'])
+                
+                # Test with a minimal request using new API
+                response = client.models.generate_content(
+                    model='gemini-2.0-flash-exp',
+                    contents="Test connection. Respond with 'OK'."
+                )
+                
+                if response.text:
+                    logger.info("✅ Google Gemini API: Connected and authenticated (google-genai)")
+                    return True
         
-        config = LLMConfig.get_agent_config('progress_tracking')
-        if config.get('api_key'):
-            genai.configure(api_key=config['api_key'])
-            model = genai.GenerativeModel('gemini-flash-latest')  # Updated to available model
+        except ImportError:
+            # Fallback to deprecated package
+            logger.warning("💡 Using deprecated google.generativeai package. Consider migrating to google-genai")
+            import google.generativeai as old_genai
+            from config.llm_config import LLMConfig
             
-            # Test with a minimal request
-            response = model.generate_content("Test connection. Respond with 'OK'.")
-            
-            if response.text:
-                logger.info("✅ Google Gemini API: Connected and authenticated")
-                return True
+            config = LLMConfig.get_agent_config('progress_tracking')
+            if config.get('api_key'):
+                old_genai.configure(api_key=config['api_key'])
+                model = old_genai.GenerativeModel('gemini-flash-latest')  # Updated to available model
+                
+                # Test with a minimal request
+                response = model.generate_content("Test connection. Respond with 'OK'.")
+                
+                if response.text:
+                    logger.info("✅ Google Gemini API: Connected and authenticated (deprecated google.generativeai)")
+                    return True
         
     except Exception as e:
         logger.error(f"❌ Google Gemini API connection failed: {str(e)}")
@@ -1346,6 +1371,8 @@ async def test_gemini_connection():
             logger.error("🔑 Google API key authentication issue - check your API key")
         elif "quota" in str(e).lower():
             logger.error("💳 Google API quota exceeded - check your usage limits")
+        elif "support for the `google.generativeai` package has ended" in str(e):
+            logger.error("⚠️ URGENT: google.generativeai package is deprecated. Please migrate to google-genai package!")
     
     return False
 

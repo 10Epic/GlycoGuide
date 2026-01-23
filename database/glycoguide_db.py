@@ -199,11 +199,15 @@ class GlycoGuideDatabase:
                      json.dumps(profile_data or {}))
                 )
                 conn.commit()
-                self.logger.info(f"User {user_id} created successfully")
+                self.logger.info(f"✅ User {user_id} created successfully")
                 return True
-        except sqlite3.IntegrityError:
-            self.logger.warning(f"User {user_id} already exists")
-            return False
+        except sqlite3.IntegrityError as e:
+            if "UNIQUE constraint failed" in str(e):
+                self.logger.debug(f"User {user_id} already exists (UNIQUE constraint)")
+                return False
+            else:
+                self.logger.error(f"Database integrity error creating user {user_id}: {e}")
+                return False
         except Exception as e:
             self.logger.error(f"Failed to create user {user_id}: {e}")
             return False

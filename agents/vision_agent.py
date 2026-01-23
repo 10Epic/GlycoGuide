@@ -16,8 +16,9 @@ import os
 import base64
 import io
 import random
+import subprocess
 from typing import Dict, List, Any, Optional
-from datetime import datetime
+from datetime import datetime, timedelta
 
 try:
     from google.cloud import vision
@@ -32,6 +33,80 @@ try:
 except ImportError:
     GOOGLE_VISION_AVAILABLE = False
 
+class AutoRecoveryVisionManager:
+    """Auto-recovery manager specifically for Vision Agent"""
+    
+    def __init__(self):
+        self.auth_retry_count = 0
+        self.max_auth_retries = 3
+        self.last_auth_attempt = None
+        self.auth_retry_interval = 300  # 5 minutes
+        
+    def should_attempt_auth_recovery(self) -> bool:
+        """Check if authentication recovery should be attempted"""
+        if self.auth_retry_count >= self.max_auth_retries:
+            return False
+            
+        if self.last_auth_attempt:
+            time_since_last = datetime.now() - self.last_auth_attempt
+            if time_since_last.total_seconds() < self.auth_retry_interval:
+                return False
+                
+        return True
+    
+    def attempt_auth_recovery(self) -> bool:
+        """Attempt to recover from authentication failures"""
+        if not self.should_attempt_auth_recovery():
+            return False
+            
+        self.last_auth_attempt = datetime.now()
+        self.auth_retry_count += 1
+        
+        try:
+            print(f"🔧 Vision Agent: Attempting authentication recovery (attempt {self.auth_retry_count})...")
+            
+            # Check if gcloud is available and try refresh
+            result = subprocess.run(
+                ['gcloud', 'auth', 'application-default', 'print-access-token'],
+                capture_output=True,
+                text=True,
+                timeout=30
+            )
+            
+            if result.returncode == 0 and result.stdout.strip():
+                print(f"✅ Vision Agent: Authentication recovered successfully")
+                self.auth_retry_count = 0  # Reset on success
+                return True
+            else:
+                print(f"❌ Vision Agent: Authentication recovery failed")
+                print(f"   Manual intervention needed: gcloud auth application-default login")
+                return False
+                
+        except Exception as e:
+            print(f"❌ Vision Agent: Auth recovery error: {e}")
+            return False
+    
+    def handle_vision_api_error(self, error: Exception) -> bool:
+        """Handle Google Vision API errors and attempt recovery"""
+        error_str = str(error)
+        
+        # Check for authentication-related errors
+        auth_errors = [
+            "RefreshError",
+            "reauthentication is needed",
+            "Getting metadata from plugin failed",
+            "401",
+            "403"
+        ]
+        
+        is_auth_error = any(err.lower() in error_str.lower() for err in auth_errors)
+        
+        if is_auth_error:
+            print(f"🔍 Vision Agent: Authentication error detected: {error_str[:100]}...")
+            return self.attempt_auth_recovery()
+            
+        return False
+
 
 class VisionAgent:
     """
@@ -43,12 +118,16 @@ class VisionAgent:
     
     Coverage: 60+ foods across 6 cuisines
     Accuracy: 85-98% confidence range with Google Vision API
+    Enhanced: Auto-recovery for authentication failures
     """
     
     def __init__(self):
         self.agent_name = "Vision Agent"
-        self.version = "2.0.0"  # Updated for Google Vision API integration
+        self.version = "2.1.0"  # Updated for auto-recovery support
         self.confidence_threshold = 0.75
+        
+        # Initialize auto-recovery manager
+        self.recovery_manager = AutoRecoveryVisionManager()
         
         # Initialize Google Cloud Vision client if available
         self.vision_client = None
@@ -78,6 +157,7 @@ class VisionAgent:
             "fried rice": {"gi": 75, "category": "grain", "fiber": "low", "cuisine": "chinese"},
             "steamed rice": {"gi": 73, "category": "grain", "fiber": "low", "cuisine": "chinese"},
             "noodles": {"gi": 70, "category": "grain", "fiber": "low", "cuisine": "chinese"},
+            "noodle": {"gi": 70, "category": "grain", "fiber": "low", "cuisine": "chinese"},
             "chow mein": {"gi": 68, "category": "grain", "fiber": "low", "cuisine": "chinese"},
             "stir fry vegetables": {"gi": 25, "category": "vegetable", "fiber": "high", "cuisine": "chinese"},
             "sweet and sour": {"gi": 65, "category": "mixed", "fiber": "low", "cuisine": "chinese"},
@@ -134,9 +214,17 @@ class VisionAgent:
             "chicken": {"gi": 0, "category": "protein", "fiber": "none", "cuisine": "universal"},
             "fish": {"gi": 0, "category": "protein", "fiber": "none", "cuisine": "universal"},
             "salmon": {"gi": 0, "category": "protein", "fiber": "none", "cuisine": "universal"},
+            "shrimp": {"gi": 0, "category": "protein", "fiber": "none", "cuisine": "universal"},
+            "scampi": {"gi": 0, "category": "protein", "fiber": "none", "cuisine": "universal"},
+            "seafood": {"gi": 0, "category": "protein", "fiber": "none", "cuisine": "universal"},
+            "tuna": {"gi": 0, "category": "protein", "fiber": "none", "cuisine": "universal"},
+            "crab": {"gi": 0, "category": "protein", "fiber": "none", "cuisine": "universal"},
+            "lobster": {"gi": 0, "category": "protein", "fiber": "none", "cuisine": "universal"},
             "beef": {"gi": 0, "category": "protein", "fiber": "none", "cuisine": "universal"},
+            "pork": {"gi": 0, "category": "protein", "fiber": "none", "cuisine": "universal"},
             "vegetables": {"gi": 20, "category": "vegetable", "fiber": "high", "cuisine": "universal"},
             "green salad": {"gi": 15, "category": "vegetable", "fiber": "high", "cuisine": "universal"},
+            "salad": {"gi": 15, "category": "vegetable", "fiber": "high", "cuisine": "universal"},
             "bread": {"gi": 75, "category": "grain", "fiber": "low", "cuisine": "universal"},
             "whole grain bread": {"gi": 51, "category": "grain", "fiber": "high", "cuisine": "universal"},
             "fruits": {"gi": 35, "category": "fruit", "fiber": "medium", "cuisine": "universal"},
@@ -462,7 +550,12 @@ class VisionAgent:
                             else:
                                 print(f"   ❌ No mapping found for: '{label.description}' (score: {label.score:.2%})")
             except Exception as e:
-                print(f"⚠️ Label detection failed: {e}")
+                error_msg = str(e)
+                print(f"⚠️ Label detection failed: {error_msg}")
+                
+                # Check if this is a recoverable authentication error
+                if self.recovery_manager.handle_vision_api_error(e):
+                    print(f"🔄 {self.agent_name}: Auth recovery attempted for label detection")
             
             # 2. Object Detection - for specific food items
             try:
@@ -481,7 +574,12 @@ class VisionAgent:
                         else:
                             print(f"   ❌ No mapping found for: {obj.name}")
             except Exception as e:
-                print(f"⚠️ Object detection failed: {e}")
+                error_msg = str(e)
+                print(f"⚠️ Object detection failed: {error_msg}")
+                
+                # Check if this is a recoverable authentication error
+                if self.recovery_manager.handle_vision_api_error(e):
+                    print(f"🔄 {self.agent_name}: Auth recovery attempted for object detection")
             
             # 3. Text Detection - for food names/menu items
             try:
@@ -500,7 +598,12 @@ class VisionAgent:
                             food_match["detection_source"] = "google_vision_text"
                             detected_foods.append(food_match)
             except Exception as e:
-                print(f"⚠️ Text detection failed: {e}")
+                error_msg = str(e)
+                print(f"⚠️ Text detection failed: {error_msg}")
+                
+                # Check if this is a recoverable authentication error  
+                if self.recovery_manager.handle_vision_api_error(e):
+                    print(f"🔄 {self.agent_name}: Auth recovery attempted for text detection")
             
             # Remove duplicates and process results
             print(f"🔄 {self.agent_name}: Before deduplication: {len(detected_foods)} items")
@@ -529,10 +632,28 @@ class VisionAgent:
                 
         except Exception as e:
             print(f"❌ {self.agent_name}: Google Vision API error: {e}")
+            
+            # Attempt auto-recovery for authentication errors
+            if self.recovery_manager.handle_vision_api_error(e):
+                print(f"🔄 {self.agent_name}: Attempting to retry after recovery...")
+                
+                # Re-initialize Vision client after recovery
+                try:
+                    self.use_google_vision = GOOGLE_VISION_AVAILABLE and self._initialize_google_vision()
+                    if self.use_google_vision:
+                        print(f"✅ {self.agent_name}: Recovery successful, Google Vision re-enabled")
+                        # Note: We don't retry the full detection here to avoid infinite loops
+                        # The next request will use the recovered client
+                    else:
+                        print(f"❌ {self.agent_name}: Recovery failed, continuing with fallback")
+                except Exception as recovery_error:
+                    print(f"❌ {self.agent_name}: Recovery attempt failed: {recovery_error}")
+                    
+            # Always fallback to scenario-based detection
             return await self._detect_with_scenarios(image_data, user_context)
     
     def _match_label_to_food(self, label: str, confidence: float) -> Optional[Dict[str, Any]]:
-        """Match Google Vision label to food in our database with enhanced matching"""
+        """Match Google Vision label to food in our database with enhanced matching - PRIORITIZE EXACT MATCHES"""
         
         # Skip overly generic labels that don't provide useful information
         generic_labels = ["food", "ingredient", "dish", "cooking", "recipe", "meal", "cuisine", "tableware", "plate food", "cooked food"]
@@ -545,166 +666,52 @@ class VisionAgent:
             print(f"   ⏭️ Skipping low-confidence generic label: {label} ({confidence:.1%})")
             return None
         
-        # Direct exact match first
+        # PRIORITY 1: Direct exact match (case insensitive) - THIS IS THE HIGHEST PRIORITY
+        label_lower = label.lower().strip()
+        for food_name in self.food_database.keys():
+            if label_lower == food_name.lower():
+                food_data = self.food_database[food_name]
+                print(f"   ✅ Exact match '{label}' to: {food_name} ({confidence:.1%})")
+                return self._create_food_detection(food_name, confidence * 0.98, food_data)
+        
+        # PRIORITY 2: Direct database key match (original case)
         if label in self.food_database:
             food_data = self.food_database[label]
+            print(f"   ✅ Direct match '{label}': {label} ({confidence:.1%})")
             return self._create_food_detection(label, confidence * 0.98, food_data)
         
-            # Enhanced keyword matching with food categories (specific foods only)
-        food_mappings = {
-            # Fast Food & Burgers (high priority - exact matches)
-            "hamburger": ["hamburger"],
-            "burger": ["hamburger", "burger"], 
-            "cheeseburger": ["cheeseburger", "hamburger"],
-            "french fries": ["french fries"],
-            "fries": ["french fries", "fries"],
-            "fast food": ["french fries", "hamburger", "fried chicken"],  # Reordered to reduce hamburger bias
-            "bun": ["bun", "bread"],
-            "buffalo burger": ["hamburger", "burger"],
-            "veggie burger": ["sandwich", "hamburger"],  # Reordered - veggie burger more like sandwich
-            
-            # Common Google Vision food labels (broad categories) - CONSERVATIVE
-            "dish": ["white rice", "pasta", "vegetables"],  # Remove chicken to avoid false detection
-            "plate": ["white rice", "pasta", "vegetables"],  # Remove chicken to avoid false detection
-            "bowl": ["white rice", "dal", "vegetables"],
-            "main course": ["white rice", "pasta", "curry"],  # Remove chicken to avoid false detection
-            "side dish": ["vegetables", "french fries", "green salad"],  # Vegetables first
-            "entree": ["curry", "pasta", "salmon"],  # Remove chicken to avoid false detection
-            "comfort food": ["pasta", "fried chicken", "hamburger"],  # Keep fried chicken (more specific)
-            
-            # NEW: Missing mappings identified from user analysis
-            "staple food": ["white rice", "bread", "pasta"],
-            "produce": ["vegetables", "fruits"],
-            "lunch": ["white rice", "curry", "vegetables"],  # Common lunch combination
-            "baked goods": ["bread", "whole grain bread"],
-            "meal": ["white rice", "vegetables", "dal"],  # Generic meal mapping - removed chicken to avoid false detection
-            
-            # Color-based food detection (Google Vision often detects colors)
-            "brown": ["brown rice", "bread", "dal"],  # Brown foods - removed fried chicken to avoid false detection
-            "white": ["white rice", "bread", "pasta"],  # White foods  
-            "green": ["vegetables", "green salad", "broccoli"],  # Green foods
-            "orange": ["vegetables", "sweet potato"],  # Orange foods
-            "yellow": ["dal", "pasta", "bread"],  # Yellow foods (using available foods)
-            "red": ["tomato", "curry", "pizza"],  # Red foods
-            
-            # Fried Foods (specific mappings)
-            "fried food": ["french fries", "fried chicken", "samosa", "tempura"],
-            "fried chicken": ["fried chicken"],
-            "chicken nuggets": ["chicken nuggets", "fried chicken"],
-            "onion rings": ["onion rings"],
-            "deep fried": ["french fries", "tempura", "samosa"],            # Grains & Starches (more specific)
-            "rice": ["white rice", "basmati rice", "brown rice"],
-            "white rice": ["white rice"],
-            "brown rice": ["brown rice"], 
-            "basmati rice": ["basmati rice"],
-            "bread": ["bread", "whole grain bread"],
-            "whole grain bread": ["whole grain bread"],
-            "pasta": ["pasta", "spaghetti"],
-            "noodle": ["ramen", "udon", "pad thai", "chow mein"],
-            "noodles": ["ramen", "udon", "pad thai", "chow mein"],
-            "grain": ["quinoa", "brown rice", "whole grain bread"],
-            
-            # Proteins (specific mappings) - More conservative chicken detection
-            "chicken": ["chicken"],  # Only direct chicken detection
-            "poultry": ["chicken"],
-            "fowl": ["chicken"],
-            "meat": ["beef"],  # Default to beef for generic "meat" to avoid false chicken detection
-            "protein": ["beef", "salmon"],  # Remove chicken from generic protein mapping
-            "cooked meat": ["beef"],  # Conservative - don't assume chicken
-            "meat dish": ["curry", "beef"],  # Remove chicken curry assumption
-            "chicken pieces": ["chicken", "chicken curry"],  # Keep only if specifically chicken
-            "boneless": ["chicken"],  # Only if specifically boneless (often chicken)
-            "fish": ["fish", "salmon"],
-            "beef": ["beef"],
-            "salmon": ["salmon"],
-            "seafood": ["fish", "salmon"],
-            "shrimp": ["salmon"],  # Map shrimp to seafood category
-            "scampi": ["salmon"],
-            "prawn": ["salmon"],
-            
-            # Vegetables & Salads
+        # PRIORITY 3: Only if no exact match found, try mappings for common variations
+        # But be very conservative - only map if we're confident it's the right food type
+        conservative_mappings = {
+            # Only map to exact foods if we're very sure
+            "salad": ["green salad"],
             "vegetable": ["vegetables"],
             "vegetables": ["vegetables"],
-            "salad": ["green salad", "caesar salad"],
-            "green salad": ["green salad"],
-            "caesar salad": ["caesar salad"],
-            "greens": ["green salad", "vegetables"],
-            "broccoli": ["vegetables"],
-            "carrot": ["vegetables"],
             
-            # Legumes & Beans
-            "bean": ["dal", "black beans", "chana"],
-            "beans": ["dal", "black beans", "chana"],
-            "lentil": ["dal"],
-            "lentils": ["dal"],
-            "legume": ["dal", "rajma", "chana"],
-            "dal": ["dal"],
-            "chana": ["chana"],
-            "rajma": ["rajma"],
+            # Specific seafood mappings (only if exact match not found above)
+            "prawn": ["shrimp"],  # Prawn is very similar to shrimp
+            "seafood": ["fish"],   # Generic seafood only maps to generic fish
             
-            # Cuisines & Dishes  
-            "curry": ["curry", "chicken curry", "green curry", "massaman curry"],
-            "chicken curry": ["chicken curry", "curry"],
-            "rice and curry": ["chicken curry", "curry", "white rice"],
-            "gravy": ["curry", "chicken curry"],
-            "sauce": ["curry", "chicken curry"],
-            "stew": ["curry", "chicken curry"],
-            "soup": ["miso soup", "tom yum", "wonton soup"],
-            "pizza": ["pizza"],
-            "sandwich": ["sandwich", "burger"],
+            # Only very specific grain mappings
+            "rice": ["white rice"],  # Generic rice defaults to white rice
+            "grain": ["quinoa"],     # Generic grain to healthiest option
             
-            # Specific Asian Foods
-            "sushi": ["sushi"],
-            "ramen": ["ramen"],
-            "pad thai": ["pad thai"],
-            "tempura": ["tempura"],
-            "spring roll": ["spring roll"],
-            "dumpling": ["dumpling"],
-            
-            # Indian Foods (specific)
-            "samosa": ["samosa"],
-            "biryani": ["biryani"],
-            "dosa": ["dosa"],
-            "idli": ["idli"],
-            "chapati": ["chapati"],
-            "naan": ["naan"],
-            "paratha": ["paratha"],
-            
-            # Desserts & Sweets
-            "cake": ["tiramisu"],
-            "dessert": ["tiramisu", "mango sticky rice"],
-            "sweet": ["mango sticky rice"],
-            "ice cream": ["tiramisu"],  # Similar high GI
+            # Very specific protein mappings
+            "poultry": ["chicken"],
+            "fowl": ["chicken"],
         }
         
-        # Normalize label for better matching
-        label_lower = label.lower().strip()
-        
-        # Try exact keyword matching first (high priority)
-        if label_lower in food_mappings:
-            foods = food_mappings[label_lower]
-            # Use random selection for broad categories to avoid always picking hamburger
-            import random
-            selected_food = random.choice(foods) if len(foods) > 1 else foods[0]
+        # Apply conservative mappings only if no exact match
+        if label_lower in conservative_mappings:
+            foods = conservative_mappings[label_lower]
+            selected_food = foods[0]  # Take first (most appropriate) option
             if selected_food in self.food_database:
                 food_data = self.food_database[selected_food]
-                adjusted_confidence = confidence * 0.85  # Slightly lower confidence for mapped foods
-                print(f"   ✅ Mapped '{label}' to: {selected_food} ({adjusted_confidence:.1f}%)")
+                adjusted_confidence = confidence * 0.80  # Lower confidence for mapped foods
+                print(f"   ✅ Conservative mapping '{label}' to: {selected_food} ({adjusted_confidence:.1%})")
                 return self._create_food_detection(selected_food, adjusted_confidence, food_data)
         
-        # Try partial keyword matching (check if any keyword is in the label)
-        import random
-        for keyword, foods in food_mappings.items():
-            if keyword in label_lower or label_lower in keyword:
-                # Use random selection to avoid always picking the first food
-                selected_food = random.choice(foods) if len(foods) > 1 else foods[0]
-                if selected_food in self.food_database:
-                    food_data = self.food_database[selected_food]
-                    adjusted_confidence = confidence * 0.92  # Good confidence for partial matches
-                    print(f"   ✅ Mapped to: {selected_food} ({adjusted_confidence:.1f}%)")
-                    return self._create_food_detection(selected_food, adjusted_confidence, food_data)
-        
-        # Enhanced fuzzy matching with word-level analysis
+        # PRIORITY 4: Enhanced fuzzy matching with word-level analysis (only for multi-word foods)
         best_match = None
         best_score = 0
         
@@ -712,22 +719,25 @@ class VisionAgent:
             food_words = food_name.lower().split()
             label_words = label_lower.split()
             
-            # Calculate match score based on word overlap
-            common_words = set(food_words) & set(label_words)
-            if common_words:
-                # Score based on proportion of matching words
-                score = len(common_words) / max(len(food_words), len(label_words))
-                if score > best_score and score > 0.5:  # At least 50% word match
-                    best_match = food_name
-                    best_score = score
+            # Only do fuzzy matching if both have multiple words or if there's a clear substring match
+            if len(food_words) > 1 or len(label_words) > 1:
+                # Calculate match score based on word overlap
+                common_words = set(food_words) & set(label_words)
+                if common_words:
+                    # Score based on proportion of matching words
+                    score = len(common_words) / max(len(food_words), len(label_words))
+                    if score > best_score and score > 0.8:  # High threshold - 80% word match required
+                        best_match = food_name
+                        best_score = score
         
         if best_match:
             food_data = self.food_database[best_match]
-            adjusted_confidence = confidence * (0.85 + best_score * 0.1)  # Scale with match quality
-            print(f"   ✅ Mapped to: {best_match} ({adjusted_confidence:.1f}%)")
+            adjusted_confidence = confidence * (0.70 + best_score * 0.15)  # Scale with match quality
+            print(f"   ✅ Fuzzy match '{label}' to: {best_match} ({adjusted_confidence:.1%})")
             return self._create_food_detection(best_match, adjusted_confidence, food_data)
         
-        print(f"   ❌ No mapping found for: {label}")
+        # No match found
+        print(f"   ❌ No mapping found for: '{label}' (keeping as unrecognized)")
         return None
     
     def _create_demo_food_item(self, food_name: str, confidence: float, portion_size: str, detection_source: str) -> Dict[str, Any]:
