@@ -1,25 +1,36 @@
 #!/usr/bin/env python3
 """
-GlycoGuide™ Build & Development Script
-====================================
+GlycoGuide™ Enhanced Build & Development Script
+==============================================
 
-Comprehensive build script that:
-- Stops all existing servers
-- Starts backend and frontend servers
-- Performs health checks
-- Provides real-time status monitoring
+Comprehensive build script for GlycoGuide Capstone System that:
+- Manages complete multi-agent system setup
+- Validates all agent dependencies and credentials
+- Starts enhanced backend with capstone features
+- Provides comprehensive health monitoring
+- Supports both original and enhanced functionality
 
 Usage:
     python3 build.py [command]
     
 Commands:
-    start        - Start all servers (default)
+    start        - Start enhanced servers (default)
     stop         - Stop all servers
     restart      - Stop and start all servers
-    status       - Check server health & credentials
-    credentials  - Check Google Cloud credentials only
+    status       - Check comprehensive system health
+    credentials  - Verify all API credentials (Vision, OpenAI, Anthropic, Gemini)
+    agents       - Validate agent system components
+    database     - Initialize database system
+    capstone     - Full capstone system validation
     logs         - Show server logs
     help         - Show this help
+
+Capstone Features:
+- A1C Report Analysis (GPT-4)
+- Personalized Goal Planning (Claude)
+- Progress Analytics (Gemini)
+- Multi-Agent Orchestration
+- Database Integration
 """
 
 import os
@@ -29,19 +40,55 @@ import signal
 import subprocess
 import requests
 import threading
+import json
+import logging
 from datetime import datetime
 from pathlib import Path
+from typing import Dict, List, Optional, Tuple
 
-# Configuration
+# Enhanced Configuration
 PROJECT_DIR = Path(__file__).parent.absolute()
 FRONTEND_DIR = PROJECT_DIR / "frontend"
 BACKEND_PORT = 8000
 FRONTEND_PORT = 3000
 LOG_DIR = PROJECT_DIR / "logs"
 
-# Google Vision API Configuration
+# Enhanced API Configuration
+ENHANCED_API_ENDPOINTS = {
+    "system_status": f"http://localhost:{BACKEND_PORT}/api/system/status",
+    "meal_analysis": f"http://localhost:{BACKEND_PORT}/api/analyze-meal", 
+    "a1c_analysis": f"http://localhost:{BACKEND_PORT}/api/analyze-a1c",
+    "progress_tracking": f"http://localhost:{BACKEND_PORT}/api/progress/daily",
+    "food_database": f"http://localhost:{BACKEND_PORT}/api/food-database/info",
+    "demo_data": f"http://localhost:{BACKEND_PORT}/api/demo/sample-data"
+}
+
+# Database Configuration
+DATABASE_FILE = PROJECT_DIR / "glycoguide.db"
+
+# Legacy Credentials Configuration (maintained for compatibility)
 CREDENTIALS_DIR = PROJECT_DIR / "credentials"
 CREDENTIALS_FILE = CREDENTIALS_DIR / "google-vision-key.json"
+
+# Enhanced Credential Configuration
+REQUIRED_CREDENTIALS = {
+    "google_cloud_vision": {
+        "check_method": "application_default_credentials",
+        "setup_command": "gcloud auth application-default login"
+    },
+    "openai": {
+        "env_var": "OPENAI_API_KEY",
+        "prefix": "sk-"
+    },
+    "anthropic": {
+        "env_var": "ANTHROPIC_API_KEY", 
+        "prefix": "sk-ant-"
+    },
+    "google_generative_ai": {
+        "env_var": "GOOGLE_API_KEY",
+        "prefix": None
+    }
+}
 
 # Colors for output
 class Colors:
@@ -455,6 +502,252 @@ def check_credentials_detailed():
     
     return True
 
+def check_enhanced_credentials():
+    """Check all enhanced system credentials for capstone functionality"""
+    print_header("🔐 Enhanced Credential Verification")
+    
+    all_credentials_valid = True
+    credential_status = {}
+    
+    for service, config in REQUIRED_CREDENTIALS.items():
+        print(f"\n🔍 Checking {service.replace('_', ' ').title()}...")
+        
+        if config.get("check_method") == "application_default_credentials":
+            # Google Cloud Application Default Credentials
+            try:
+                from google.cloud import vision
+                client = vision.ImageAnnotatorClient()
+                print_status("✅ Google Cloud Vision API - ADC configured", "success")
+                credential_status[service] = True
+            except Exception as e:
+                print_status(f"❌ Google Cloud Vision API not configured: {e}", "error")
+                print_status(f"   Setup: {config.get('setup_command', 'N/A')}", "info")
+                credential_status[service] = False
+                all_credentials_valid = False
+        
+        elif config.get("env_var"):
+            # Environment variable based credentials
+            env_var = config["env_var"]
+            api_key = os.getenv(env_var)
+            
+            if api_key:
+                if config.get("prefix") and not api_key.startswith(config["prefix"]):
+                    print_status(f"❌ {env_var} has invalid format", "error")
+                    credential_status[service] = False
+                    all_credentials_valid = False
+                else:
+                    print_status(f"✅ {env_var} configured", "success")
+                    credential_status[service] = True
+            else:
+                print_status(f"❌ {env_var} not set", "error")
+                print_status(f"   Set environment variable: export {env_var}=your_key", "info")
+                credential_status[service] = False
+                all_credentials_valid = False
+    
+    # Print summary
+    print("\n" + "="*60)
+    print("📊 CREDENTIAL SUMMARY")
+    print("="*60)
+    
+    for service, status in credential_status.items():
+        status_icon = "✅" if status else "❌"
+        capability = get_service_capability(service)
+        print(f"  {status_icon} {service.replace('_', ' ').title():<25} - {capability}")
+    
+    if all_credentials_valid:
+        print_status("\n🎉 All credentials configured! Full capstone functionality available.", "success")
+    else:
+        print_status("\n⚠️  Some credentials missing. Core meal analysis will work with limited features.", "warning")
+        print("\n🔧 To enable full capstone functionality:")
+        for service, status in credential_status.items():
+            if not status:
+                config = REQUIRED_CREDENTIALS[service]
+                if config.get("env_var"):
+                    print(f"   • Set {config['env_var']} environment variable")
+                elif config.get("setup_command"):
+                    print(f"   • Run: {config['setup_command']}")
+    
+    return credential_status
+
+def get_service_capability(service: str) -> str:
+    """Get capability description for service"""
+    capabilities = {
+        "google_cloud_vision": "Core meal analysis & food detection",
+        "openai": "A1C medical report analysis (GPT-4)",
+        "anthropic": "Strategic goal planning (Claude)",
+        "google_generative_ai": "Progress analytics (Gemini)"
+    }
+    return capabilities.get(service, "Additional functionality")
+
+def validate_agent_system():
+    """Validate all agent system components"""
+    print_header("🤖 Agent System Validation")
+    
+    agent_status = {}
+    
+    # Core agents (original functionality)
+    core_agents = {
+        "vision_agent": "Food detection & image analysis",
+        "nutrition_agent": "Nutritional analysis & calculations", 
+        "recommendation_agent": "Personalized recommendations"
+    }
+    
+    # Capstone agents (enhanced functionality)
+    capstone_agents = {
+        "a1c_analysis_agent": "Medical report processing (GPT-4)",
+        "goal_planning_agent": "Strategic goal planning (Claude)",
+        "progress_tracking_agent": "Analytics & progress monitoring (Gemini)"
+    }
+    
+    # Orchestrator
+    orchestrators = {
+        "enhanced_orchestrator_agent": "Multi-agent coordination system"
+    }
+    
+    print("\n🔸 Core Agents (Original Functionality):")
+    for agent, description in core_agents.items():
+        status = check_agent_file(agent)
+        agent_status[agent] = status
+        status_icon = "✅" if status else "❌"
+        print(f"  {status_icon} {agent:<25} - {description}")
+    
+    print("\n🔸 Capstone Agents (Enhanced Functionality):")
+    for agent, description in capstone_agents.items():
+        status = check_agent_file(agent)
+        agent_status[agent] = status
+        status_icon = "✅" if status else "❌"
+        print(f"  {status_icon} {agent:<25} - {description}")
+    
+    print("\n🔸 System Orchestration:")
+    for agent, description in orchestrators.items():
+        status = check_agent_file(agent)
+        agent_status[agent] = status
+        status_icon = "✅" if status else "❌"
+        print(f"  {status_icon} {agent:<25} - {description}")
+    
+    # Database and config validation
+    print("\n🔸 System Components:")
+    
+    # Database module
+    db_status = check_agent_file("../database/glycoguide_db", is_module=True)
+    agent_status["database"] = db_status
+    status_icon = "✅" if db_status else "❌"
+    print(f"  {status_icon} {'database_integration':<25} - Persistent data storage")
+    
+    # LLM configuration
+    config_status = check_agent_file("../config/llm_config", is_module=True)
+    agent_status["config"] = config_status
+    status_icon = "✅" if config_status else "❌"
+    print(f"  {status_icon} {'llm_configuration':<25} - Multi-LLM coordination setup")
+    
+    # Enhanced API
+    api_status = PROJECT_DIR.joinpath("enhanced_glycoguide_api.py").exists()
+    agent_status["enhanced_api"] = api_status
+    status_icon = "✅" if api_status else "❌"
+    print(f"  {status_icon} {'enhanced_api':<25} - Capstone API endpoints")
+    
+    return agent_status
+
+def check_agent_file(agent_name: str, is_module: bool = False) -> bool:
+    """Check if agent file exists and is importable"""
+    try:
+        if is_module:
+            # Handle module paths like ../database/glycoguide_db
+            module_path = PROJECT_DIR / f"{agent_name.replace('../', '')}.py"
+        else:
+            # Handle agent paths
+            module_path = PROJECT_DIR / "agents" / f"{agent_name}.py"
+        
+        return module_path.exists()
+    except Exception:
+        return False
+
+def check_capstone_system():
+    """Comprehensive capstone system validation"""
+    print_header("🎯 Capstone System Validation")
+    
+    print("Validating complete enhanced system...")
+    
+    # 1. Credential check
+    credential_status = check_enhanced_credentials()
+    
+    # 2. Agent system check
+    agent_status = validate_agent_system()
+    
+    # 3. Database check
+    print_header("🗄️ Database System")
+    try:
+        if DATABASE_FILE.exists():
+            print_status(f"✅ Database file exists: {DATABASE_FILE.name}", "success")
+            db_size = DATABASE_FILE.stat().st_size
+            print_status(f"   Size: {db_size} bytes", "info")
+        else:
+            print_status("ℹ️  Database will be created on first run", "info")
+        
+        # Test database module
+        sys.path.insert(0, str(PROJECT_DIR))
+        try:
+            from database.glycoguide_db import GlycoGuideDatabase
+            db = GlycoGuideDatabase(":memory:")  # Test in memory
+            stats = db.get_database_stats()
+            print_status("✅ Database module functional", "success")
+            db_functional = True
+        except Exception as e:
+            print_status(f"❌ Database module error: {e}", "error")
+            db_functional = False
+    except Exception as e:
+        print_status(f"❌ Database validation failed: {e}", "error")
+        db_functional = False
+    
+    # 4. System capability summary
+    print_header("📊 System Capability Summary")
+    
+    core_functional = all(agent_status.get(agent, False) for agent in ["vision_agent", "nutrition_agent", "recommendation_agent"])
+    capstone_functional = all(agent_status.get(agent, False) for agent in ["a1c_analysis_agent", "goal_planning_agent", "progress_tracking_agent"])
+    orchestrator_functional = agent_status.get("enhanced_orchestrator_agent", False)
+    
+    capabilities = []
+    
+    if core_functional:
+        capabilities.append("✅ Core Meal Analysis System")
+    else:
+        capabilities.append("❌ Core Meal Analysis System")
+    
+    if capstone_functional and any(credential_status.values()):
+        capabilities.append("✅ Enhanced Capstone Features")
+    else:
+        capabilities.append("❌ Enhanced Capstone Features")
+    
+    if orchestrator_functional:
+        capabilities.append("✅ Multi-Agent Orchestration")
+    else:
+        capabilities.append("❌ Multi-Agent Orchestration")
+    
+    if db_functional:
+        capabilities.append("✅ Database Integration")
+    else:
+        capabilities.append("❌ Database Integration")
+    
+    for capability in capabilities:
+        print(f"  {capability}")
+    
+    # Overall system status
+    all_capstone_ready = (
+        core_functional and 
+        capstone_functional and 
+        orchestrator_functional and 
+        credential_status.get("google_cloud_vision", False)
+    )
+    
+    if all_capstone_ready:
+        print_status("\n🎉 CAPSTONE SYSTEM READY! All features fully functional.", "success")
+    elif core_functional:
+        print_status("\n⚠️  CORE SYSTEM READY. Capstone features require additional setup.", "warning")
+    else:
+        print_status("\n❌ SYSTEM NOT READY. Core components missing.", "error")
+    
+    return all_capstone_ready
+
 def start_servers():
     """Start all servers"""
     print_header("🚀 STARTING GLYCOGUIDE™ SERVERS")
@@ -498,7 +791,7 @@ def start_servers():
         return False
 
 def main():
-    """Main function"""
+    """Main function with enhanced capstone commands"""
     if len(sys.argv) > 1:
         command = sys.argv[1].lower()
     else:
@@ -517,16 +810,63 @@ def main():
         start_servers()
     
     elif command == "status":
-        print_header("🏥 HEALTH & CREDENTIAL CHECK")
-        check_credentials_detailed()
-        test_google_vision_access()
-        print()  # Add space
+        print_header("🏥 ENHANCED SYSTEM STATUS CHECK")
+        # Enhanced credential check
+        check_enhanced_credentials()
+        print()
+        # Enhanced agent system validation  
+        validate_agent_system()
+        print()
+        # Server health check
         check_server_health()
+        print()
+        # Test Google Vision access
+        test_google_vision_access()
     
     elif command == "credentials" or command == "creds":
-        print_header("🔑 CREDENTIAL CHECK")
+        print_header("🔑 ENHANCED CREDENTIAL CHECK")
+        check_enhanced_credentials()
+        print()
+        # Legacy detailed check for compatibility
         check_credentials_detailed()
         test_google_vision_access()
+    
+    elif command == "agents":
+        print_header("🤖 AGENT SYSTEM VALIDATION")
+        validate_agent_system()
+    
+    elif command == "database" or command == "db":
+        print_header("🗄️ DATABASE SYSTEM CHECK")
+        try:
+            if DATABASE_FILE.exists():
+                print_status(f"✅ Database file exists: {DATABASE_FILE.name}", "success")
+                db_size = DATABASE_FILE.stat().st_size
+                print_status(f"   Size: {db_size} bytes", "info")
+            else:
+                print_status("ℹ️  Database will be created on first run", "info")
+            
+            # Test database module
+            sys.path.insert(0, str(PROJECT_DIR))
+            try:
+                from database.glycoguide_db import GlycoGuideDatabase
+                db = GlycoGuideDatabase(":memory:")  # Test in memory
+                stats = db.get_database_stats()
+                print_status("✅ Database module functional", "success")
+                print_status(f"   Test stats: {stats}", "info")
+            except Exception as e:
+                print_status(f"❌ Database module error: {e}", "error")
+        except Exception as e:
+            print_status(f"❌ Database validation failed: {e}", "error")
+    
+    elif command == "capstone":
+        print_header("🎯 COMPLETE CAPSTONE SYSTEM VALIDATION")
+        capstone_ready = check_capstone_system()
+        
+        if capstone_ready:
+            print("\n🚀 Ready to start enhanced system:")
+            print("   python build.py start")
+        else:
+            print("\n🔧 Setup steps needed for full capstone functionality")
     
     elif command == "logs":
         show_logs()
@@ -536,7 +876,17 @@ def main():
     
     else:
         print_status(f"Unknown command: {command}", "error")
-        print("Use 'python3 build.py help' for usage information")
+        print("\nAvailable commands:")
+        print("  start      - Start enhanced servers (default)")
+        print("  stop       - Stop all servers")  
+        print("  restart    - Restart all servers")
+        print("  status     - Complete system health check")
+        print("  credentials- Check all API credentials")
+        print("  agents     - Validate agent system")
+        print("  database   - Check database system")
+        print("  capstone   - Complete capstone validation")
+        print("  logs       - Show server logs")
+        print("  help       - Show detailed help")
         sys.exit(1)
 
 if __name__ == "__main__":

@@ -99,6 +99,43 @@ class NutritionAgent:
             "mixed": {"protein": 0.3, "carb": 0.5, "fiber_factor": 0.8}
         }
     
+    async def execute(self, input_data) -> Dict[str, Any]:
+        """
+        Execute method for compatibility with orchestrator
+        Wraps analyze_nutrition with BaseAgent-compatible interface
+        """
+        start_time = datetime.now()
+        
+        try:
+            # Handle both foods list and dict inputs
+            if isinstance(input_data, list):
+                foods_detected = input_data
+                user_context = {}
+            else:
+                foods_detected = input_data.get("foods_detected", [])
+                user_context = input_data.get("user_context", {})
+            
+            # Call the main analysis method
+            result = await self.analyze_nutrition(foods_detected, user_context)
+            
+            execution_time = (datetime.now() - start_time).total_seconds()
+            
+            return {
+                "agent": self.agent_name,
+                "status": "success", 
+                "execution_time": round(execution_time, 3),
+                "result": result
+            }
+            
+        except Exception as e:
+            execution_time = (datetime.now() - start_time).total_seconds()
+            return {
+                "agent": self.agent_name,
+                "status": "error",
+                "execution_time": round(execution_time, 3),
+                "error": str(e)
+            }
+    
     async def analyze_nutrition(self, foods_detected: List[Dict], user_context: Optional[Dict] = None) -> Dict[str, Any]:
         """
         Comprehensive nutritional and glycemic analysis

@@ -1,21 +1,29 @@
 #!/usr/bin/env python3
 """
-GlycoGuide™ Unified Development Server Manager
-============================================
+GlycoGuide™ Enhanced Development Server Manager
+=============================================
 
-One script to rule them all! 🚀
-- Stops any existing servers
-- Starts both backend and frontend in separate terminals
-- Shows real-time logs in both terminals
-- Health checks all services
-- Easy development workflow
+Enhanced server manager for GlycoGuide Capstone System! 🚀
+- Manages enhanced backend with capstone features
+- Starts original frontend for demo compatibility  
+- Shows real-time logs with enhanced monitoring
+- Health checks for all capstone services
+- Complete multi-agent system coordination
 
 Usage:
-    python3 run.py              # Start all servers with logs
+    python3 run.py              # Start enhanced system with logs
     python3 run.py stop         # Stop all servers
-    python3 run.py status       # Check server status
-    python3 run.py restart      # Restart all servers
-    python3 run.py credentials  # Check Google Cloud credentials
+    python3 run.py status       # Check enhanced system status  
+    python3 run.py restart      # Restart enhanced system
+    python3 run.py credentials  # Check all API credentials
+    python3 run.py capstone     # Full capstone system check
+
+Enhanced Capstone Features:
+- A1C Report Analysis (GPT-4)
+- Goal Planning System (Claude)  
+- Progress Analytics (Gemini)
+- Multi-Agent Orchestration
+- Database Integration
 """
 
 import os
@@ -205,28 +213,51 @@ class GlycoGuideRunner:
         time.sleep(2)  # Wait for processes to die
 
     def start_backend_terminal(self):
-        """Start backend server in a new terminal window"""
-        print("🚀 Starting Backend Server (FastAPI + AI Agents)...")
+        """Start enhanced backend server with capstone features in a new terminal window"""
+        print("🚀 Starting Enhanced Backend Server (Multi-Agent + Capstone Features)...")
+        
+        # Check if enhanced API exists, fallback to original
+        enhanced_api = self.base_dir / "enhanced_glycoguide_api.py"
+        original_api = self.base_dir / "glycoguide_server.py"
+        
+        if enhanced_api.exists():
+            api_file = "enhanced_glycoguide_api.py"
+            print("   🎯 Using Enhanced Capstone API")
+            features_msg = "Enhanced Features: A1C Analysis, Goal Planning, Progress Tracking"
+        elif original_api.exists():
+            api_file = "glycoguide_server.py"
+            print("   🔸 Using Original API (Limited Features)")
+            features_msg = "Core Features: Meal Analysis Only"
+        else:
+            print("   ❌ No API server found!")
+            return
         
         # Create a simple AppleScript command
         script = '''
 tell application "Terminal"
     activate
-    do script "cd \\"{}\\" && echo \\"🔥 GlycoGuide™ Backend Server\\" && python3 glycoguide_server.py"
+    do script "cd \\"{}\\" && echo \\"🔥 GlycoGuide™ Enhanced Backend Server\\" && echo \\"   {}\\" && python3 {}"
 end tell
-'''.format(str(self.base_dir))
+'''.format(str(self.base_dir), features_msg, api_file)
         
         # Start in new Terminal window (macOS)
         try:
             subprocess.run(['osascript', '-e', script], check=True)
-            print(f"   ✅ Backend server starting on port {self.backend_port}")
-            print("   📺 Watch logs in new Terminal window")
+            print(f"   ✅ Enhanced backend starting on port {self.backend_port}")
+            print("   📺 Watch enhanced logs in new Terminal window")
+            
+            if enhanced_api.exists():
+                print("   🎯 Enhanced Endpoints:")
+                print(f"     • System Status: http://localhost:{self.backend_port}/api/system/status")
+                print(f"     • A1C Analysis: http://localhost:{self.backend_port}/api/analyze-a1c")
+                print(f"     • Progress Tracking: http://localhost:{self.backend_port}/api/progress/daily")
+                print(f"     • API Docs: http://localhost:{self.backend_port}/docs")
         except subprocess.CalledProcessError as e:
             # Fallback: start in background and show logs
             print(f"   ℹ️  Terminal creation failed: {e}")
             print("   ⚡ Starting in background mode...")
             self.backend_process = subprocess.Popen(
-                ["python3", "glycoguide_server.py"],
+                ["python3", api_file],
                 cwd=self.base_dir,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
@@ -289,25 +320,52 @@ end tell
         
         health_status = {"backend": False, "frontend": False, "overall": False}
         
-        # Check backend
-        try:
-            response = requests.get(f"http://localhost:{self.backend_port}/api/health", timeout=5)
-            if response.status_code == 200:
-                print("✅ Backend API: Healthy")
-                health_status["backend"] = True
-                
-                # Check AI agents
-                status_response = requests.get(f"http://localhost:{self.backend_port}/api/system/status", timeout=5)
-                if status_response.status_code == 200:
-                    data = status_response.json()
-                    agents = data.get("system", {}).get("agent_architecture", {}).get("agent_fleet", {})
-                    print(f"✅ AI Agents: {len(agents)} active")
+        # Check backend with enhanced endpoint support
+        backend_endpoints = [
+            (f"http://localhost:{self.backend_port}/api/system/status", "Enhanced API"),
+            (f"http://localhost:{self.backend_port}/api/health", "Health Check"),
+            (f"http://localhost:{self.backend_port}/", "Root Endpoint")
+        ]
+        
+        backend_type = "Unknown"
+        for endpoint, name in backend_endpoints:
+            try:
+                response = requests.get(endpoint, timeout=5)
+                if response.status_code == 200:
+                    print(f"✅ Backend API ({name}): Healthy")
+                    health_status["backend"] = True
+                    
+                    if "system/status" in endpoint:
+                        backend_type = "Enhanced Capstone API"
+                        # Show enhanced status
+                        try:
+                            data = response.json()
+                            print(f"✅ System Status: {data.get('status', 'Running')}")
+                            agents = data.get('agents', [])
+                            print(f"✅ AI Agents: {len(agents)} active")
+                            
+                            # Show agent details
+                            for agent in agents[:3]:  # Show first 3
+                                print(f"   🤖 {agent.get('name', 'Unknown')}: {agent.get('status', 'Unknown')}")
+                            if len(agents) > 3:
+                                print(f"   📝 ... and {len(agents) - 3} more agents")
+                                
+                            if data.get('database_status') == 'Connected':
+                                print("✅ Database: Connected")
+                        except Exception as e:
+                            print(f"   ℹ️  Enhanced status parsing: {e}")
+                    elif name == "Health Check":
+                        backend_type = "Original API"
+                    break
                 else:
-                    print("⚠️  AI Agents: Status unknown")
-            else:
-                print(f"❌ Backend API: Error {response.status_code}")
-        except requests.RequestException as e:
-            print(f"❌ Backend API: Not accessible ({e})")
+                    print(f"❌ Backend API ({name}): Error {response.status_code}")
+            except requests.RequestException as e:
+                if name == "Enhanced API":
+                    continue  # Try next endpoint
+                print(f"❌ Backend API ({name}): Not accessible ({e})")
+
+        if health_status["backend"]:
+            print(f"🎯 Backend Type: {backend_type}")
 
         # Check frontend
         try:
@@ -320,13 +378,24 @@ end tell
         except requests.RequestException as e:
             print(f"❌ Frontend UI: Not accessible ({e})")
 
-        # Test demo endpoints
+        # Test demo endpoints - try both enhanced and original
         if health_status["backend"]:
-            demo_endpoints = [
+            demo_endpoints = []
+            
+            # Enhanced API demo endpoints
+            if backend_type == "Enhanced Capstone API":
+                demo_endpoints.extend([
+                    ("A1C Analysis Demo", f"http://localhost:{self.backend_port}/api/demo/a1c-sample"),
+                    ("Progress Tracking", f"http://localhost:{self.backend_port}/api/demo/progress-sample"),
+                    ("Goal Planning", f"http://localhost:{self.backend_port}/api/demo/goals-sample")
+                ])
+            
+            # Original demo endpoints (both APIs support these)
+            demo_endpoints.extend([
                 ("Indian Meal", f"http://localhost:{self.backend_port}/api/demo/sample-analysis"),
                 ("Healthy Bowl", f"http://localhost:{self.backend_port}/api/demo/healthy-bowl"),
                 ("Mixed Cuisine", f"http://localhost:{self.backend_port}/api/demo/mixed-cuisine")
-            ]
+            ])
             
             working_demos = 0
             for name, url in demo_endpoints:
@@ -354,9 +423,24 @@ end tell
         print("\n🌐 Application Access:")
         print("=" * 70)
         print(f"🖥️  Frontend UI:       http://localhost:{self.frontend_port}/")
-        print(f"🔧 API Documentation: http://localhost:{self.backend_port}/api/docs")
+        print(f"🔧 API Documentation: http://localhost:{self.backend_port}/docs")
         print(f"📊 System Status:     http://localhost:{self.backend_port}/api/system/status")
-        print("\n🧪 Demo Endpoints:")
+        
+        # Check which API is running
+        enhanced_api = Path(__file__).parent / "enhanced_glycoguide_api.py"
+        if enhanced_api.exists():
+            print("\n🎯 Enhanced Capstone Endpoints:")
+            print(f"📋 A1C Analysis:      http://localhost:{self.backend_port}/api/analyze-a1c")
+            print(f"🎯 Goal Planning:     http://localhost:{self.backend_port}/api/goals/create")
+            print(f"📈 Progress Tracking: http://localhost:{self.backend_port}/api/progress/daily")
+            print(f"👤 User Management:   http://localhost:{self.backend_port}/api/users/create")
+            
+            print("\n🧪 Enhanced Demo Endpoints:")
+            print(f"📊 A1C Sample:        http://localhost:{self.backend_port}/api/demo/a1c-sample")
+            print(f"📈 Progress Sample:   http://localhost:{self.backend_port}/api/demo/progress-sample")
+            print(f"🎯 Goals Sample:      http://localhost:{self.backend_port}/api/demo/goals-sample")
+        
+        print("\n🧪 Core Demo Endpoints:")
         print(f"🍛 Indian Meal:       http://localhost:{self.backend_port}/api/demo/sample-analysis")
         print(f"🥗 Healthy Bowl:      http://localhost:{self.backend_port}/api/demo/healthy-bowl")
         print(f"🍝 Mixed Cuisine:     http://localhost:{self.backend_port}/api/demo/mixed-cuisine")
@@ -381,8 +465,19 @@ end tell
         
         self.start_frontend_terminal()
         
-        # Wait for both servers
-        backend_ready = self.wait_for_server(f"http://localhost:{self.backend_port}/api/health", "Backend")
+        # Wait for both servers - try enhanced endpoints first
+        backend_endpoints = [
+            (f"http://localhost:{self.backend_port}/api/system/status", "Enhanced Backend"),
+            (f"http://localhost:{self.backend_port}/api/health", "Backend Health"),
+            (f"http://localhost:{self.backend_port}/", "Backend Root")
+        ]
+        
+        backend_ready = False
+        for endpoint, name in backend_endpoints:
+            if self.wait_for_server(endpoint, name):
+                backend_ready = True
+                break
+        
         frontend_ready = self.wait_for_server(f"http://localhost:{self.frontend_port}/", "Frontend")
         
         if backend_ready and frontend_ready:

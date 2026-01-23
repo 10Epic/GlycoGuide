@@ -174,6 +174,59 @@ class RecommendationAgent:
             "Adding vegetables to every meal improved satisfaction scores by 65%"
         ]
     
+    async def execute(self, input_data) -> Dict[str, Any]:
+        """
+        Execute method for compatibility with orchestrator
+        Wraps generate_recommendations with BaseAgent-compatible interface
+        """
+        start_time = datetime.now()
+        
+        try:
+            # Extract nutrition analysis and vision data
+            if isinstance(input_data, dict):
+                # Check for required fields
+                if "glycemic_profile" in input_data or "balance_score" in input_data:
+                    # This looks like nutrition data, need to separate it
+                    nutrition_analysis = {
+                        k: v for k, v in input_data.items() 
+                        if k in ["glycemic_profile", "balance_score", "health_metrics"]
+                    }
+                    vision_data = {
+                        k: v for k, v in input_data.items()
+                        if k in ["foods_detected", "detection_method", "overall_confidence", "coverage_info"]
+                    }
+                    user_context = input_data.get("user_context", {})
+                else:
+                    # Fallback - assume input contains separate fields
+                    nutrition_analysis = input_data.get("nutrition_analysis", {})
+                    vision_data = input_data.get("vision_data", {})
+                    user_context = input_data.get("user_context", {})
+            else:
+                nutrition_analysis = {}
+                vision_data = {}
+                user_context = {}
+            
+            # Call the main recommendation method
+            result = await self.generate_recommendations(nutrition_analysis, vision_data, user_context)
+            
+            execution_time = (datetime.now() - start_time).total_seconds()
+            
+            return {
+                "agent": self.agent_name,
+                "status": "success",
+                "execution_time": round(execution_time, 3), 
+                "result": result
+            }
+            
+        except Exception as e:
+            execution_time = (datetime.now() - start_time).total_seconds()
+            return {
+                "agent": self.agent_name,
+                "status": "error",
+                "execution_time": round(execution_time, 3),
+                "error": str(e)
+            }
+    
     async def generate_recommendations(self, nutrition_analysis: Dict, vision_data: Dict, 
                                     user_context: Optional[Dict] = None) -> Dict[str, Any]:
         """

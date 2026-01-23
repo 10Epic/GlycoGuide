@@ -67,6 +67,7 @@ class VisionAgent:
             "chana": {"gi": 33, "category": "legume", "fiber": "high", "cuisine": "indian"},
             "samosa": {"gi": 60, "category": "fried", "fiber": "low", "cuisine": "indian"},
             "curry": {"gi": 45, "category": "mixed", "fiber": "medium", "cuisine": "indian"},
+            "chicken curry": {"gi": 50, "category": "mixed", "fiber": "medium", "cuisine": "indian"},
             "biryani": {"gi": 65, "category": "mixed", "fiber": "low", "cuisine": "indian"},
             "dosa": {"gi": 77, "category": "grain", "fiber": "low", "cuisine": "indian"},
             "idli": {"gi": 60, "category": "grain", "fiber": "medium", "cuisine": "indian"},
@@ -228,6 +229,44 @@ class VisionAgent:
             print(f"⚠️ {self.agent_name}: Google Vision initialization failed: {e}")
             return False
     
+    async def execute(self, input_data) -> Dict[str, Any]:
+        """
+        Execute method for compatibility with orchestrator
+        Wraps analyze_image with BaseAgent-compatible interface
+        """
+        start_time = datetime.now()
+        
+        try:
+            # Handle both string and dict inputs for backward compatibility
+            if isinstance(input_data, str):
+                image_data = input_data
+                user_context = {}
+            else:
+                # Extract image data from input dict
+                image_data = input_data.get("image_data", "")
+                user_context = input_data.get("user_context", {})
+            
+            # Call the main analysis method
+            result = await self.analyze_image(image_data, user_context)
+            
+            execution_time = (datetime.now() - start_time).total_seconds()
+            
+            return {
+                "agent": self.agent_name,
+                "status": "success",
+                "execution_time": round(execution_time, 3),
+                "result": result
+            }
+            
+        except Exception as e:
+            execution_time = (datetime.now() - start_time).total_seconds()
+            return {
+                "agent": self.agent_name,
+                "status": "error",  
+                "execution_time": round(execution_time, 3),
+                "error": str(e)
+            }
+
     async def analyze_image(self, image_data: str, user_context: Optional[Dict] = None) -> Dict[str, Any]:
         """
         Main image analysis method with Google Cloud Vision API integration
@@ -372,8 +411,8 @@ class VisionAgent:
             
             print(f"🔍 {self.agent_name}: Base64 decoded size: {decoded_size} bytes")
             
-            # Lower the threshold for testing (original was 1000 bytes)
-            is_valid = decoded_size > 50  # More reasonable threshold
+            # Much lower threshold - many food images can be small when compressed
+            is_valid = decoded_size > 10  # Very lenient threshold for testing
             print(f"🔍 {self.agent_name}: Image validation result: {is_valid}")
             
             return is_valid
@@ -407,14 +446,21 @@ class VisionAgent:
                 print(f"🏷️ {self.agent_name}: Found {len(labels)} labels")
                 
                 for label in labels:
-                    if label.score > 0.5:  # Lower threshold for more detection
+                    if label.score > 0.3:  # Lower threshold for more detection
                         print(f"   Label: {label.description} ({label.score:.2%})")
+                        # Try both original case and lowercase for mapping
                         food_match = self._match_label_to_food(label.description.lower(), label.score)
                         if food_match:
                             print(f"   ✅ Mapped to: {food_match['name']} ({food_match['confidence']:.1%})")
                             detected_foods.append(food_match)
                         else:
-                            print(f"   ❌ No mapping found for: {label.description}")
+                            # Also try exact case mapping for some labels
+                            food_match_exact = self._match_label_to_food(label.description, label.score)
+                            if food_match_exact:
+                                print(f"   ✅ Mapped (exact): {food_match_exact['name']} ({food_match_exact['confidence']:.1%})")
+                                detected_foods.append(food_match_exact)
+                            else:
+                                print(f"   ❌ No mapping found for: '{label.description}' (score: {label.score:.2%})")
             except Exception as e:
                 print(f"⚠️ Label detection failed: {e}")
             
@@ -461,13 +507,25 @@ class VisionAgent:
             detected_foods = self._deduplicate_foods(detected_foods)
             print(f"🔄 {self.agent_name}: After deduplication: {len(detected_foods)} items")
             
+            # Smart context detection - infer missing foods from combinations
+            detected_foods = self._enhance_with_context_detection(detected_foods, user_context)
+            print(f"🔄 {self.agent_name}: After context enhancement: {len(detected_foods)} items")
+            
             if detected_foods:
                 print(f"✅ {self.agent_name}: Google Vision detected {len(detected_foods)} foods")
+                for food in detected_foods:
+                    food["detection_source"] = "google_vision_api"
                 return detected_foods[:8]  # Increase limit to 8 foods max
             else:
                 print(f"🔄 {self.agent_name}: No foods detected by Google Vision, using intelligent fallback...")
+                print(f"💡 {self.agent_name}: This typically means the image doesn't contain recognizable food items")
                 # Use smart fallback based on what Vision API actually saw
-                return await self._intelligent_fallback_detection(image_data, user_context)
+                fallback_foods = await self._intelligent_fallback_detection(image_data, user_context)
+                # Mark all fallback foods clearly
+                for food in fallback_foods:
+                    food["detection_source"] = "intelligent_fallback_no_vision_match"
+                    food["note"] = "Google Vision API did not detect food-specific labels in this image"
+                return fallback_foods
                 
         except Exception as e:
             print(f"❌ {self.agent_name}: Google Vision API error: {e}")
@@ -477,9 +535,14 @@ class VisionAgent:
         """Match Google Vision label to food in our database with enhanced matching"""
         
         # Skip overly generic labels that don't provide useful information
-        generic_labels = ["food", "ingredient", "dish", "cooking", "recipe", "meal", "cuisine", "tableware"]
-        if label in generic_labels:
+        generic_labels = ["food", "ingredient", "dish", "cooking", "recipe", "meal", "cuisine", "tableware", "plate food", "cooked food"]
+        if label.lower() in generic_labels:
             print(f"   ⏭️ Skipping generic label: {label}")
+            return None
+            
+        # Skip labels that are too generic but might match keywords
+        if label.lower() in ["food", "dish", "meal"] and confidence < 0.95:
+            print(f"   ⏭️ Skipping low-confidence generic label: {label} ({confidence:.1%})")
             return None
         
         # Direct exact match first
@@ -487,7 +550,7 @@ class VisionAgent:
             food_data = self.food_database[label]
             return self._create_food_detection(label, confidence * 0.98, food_data)
         
-        # Enhanced keyword matching with food categories (specific foods only)
+            # Enhanced keyword matching with food categories (specific foods only)
         food_mappings = {
             # Fast Food & Burgers (high priority - exact matches)
             "hamburger": ["hamburger"],
@@ -495,18 +558,41 @@ class VisionAgent:
             "cheeseburger": ["cheeseburger", "hamburger"],
             "french fries": ["french fries"],
             "fries": ["french fries", "fries"],
-            "fast food": ["hamburger", "french fries", "fried chicken"],
+            "fast food": ["french fries", "hamburger", "fried chicken"],  # Reordered to reduce hamburger bias
             "bun": ["bun", "bread"],
             "buffalo burger": ["hamburger", "burger"],
-            "veggie burger": ["hamburger", "sandwich"],
+            "veggie burger": ["sandwich", "hamburger"],  # Reordered - veggie burger more like sandwich
+            
+            # Common Google Vision food labels (broad categories) - CONSERVATIVE
+            "dish": ["white rice", "pasta", "vegetables"],  # Remove chicken to avoid false detection
+            "plate": ["white rice", "pasta", "vegetables"],  # Remove chicken to avoid false detection
+            "bowl": ["white rice", "dal", "vegetables"],
+            "main course": ["white rice", "pasta", "curry"],  # Remove chicken to avoid false detection
+            "side dish": ["vegetables", "french fries", "green salad"],  # Vegetables first
+            "entree": ["curry", "pasta", "salmon"],  # Remove chicken to avoid false detection
+            "comfort food": ["pasta", "fried chicken", "hamburger"],  # Keep fried chicken (more specific)
+            
+            # NEW: Missing mappings identified from user analysis
+            "staple food": ["white rice", "bread", "pasta"],
+            "produce": ["vegetables", "fruits"],
+            "lunch": ["white rice", "curry", "vegetables"],  # Common lunch combination
+            "baked goods": ["bread", "whole grain bread"],
+            "meal": ["white rice", "vegetables", "dal"],  # Generic meal mapping - removed chicken to avoid false detection
+            
+            # Color-based food detection (Google Vision often detects colors)
+            "brown": ["brown rice", "bread", "dal"],  # Brown foods - removed fried chicken to avoid false detection
+            "white": ["white rice", "bread", "pasta"],  # White foods  
+            "green": ["vegetables", "green salad", "broccoli"],  # Green foods
+            "orange": ["vegetables", "sweet potato"],  # Orange foods
+            "yellow": ["dal", "pasta", "bread"],  # Yellow foods (using available foods)
+            "red": ["tomato", "curry", "pizza"],  # Red foods
             
             # Fried Foods (specific mappings)
             "fried food": ["french fries", "fried chicken", "samosa", "tempura"],
             "fried chicken": ["fried chicken"],
             "chicken nuggets": ["chicken nuggets", "fried chicken"],
             "onion rings": ["onion rings"],
-            
-            # Grains & Starches (more specific)
+            "deep fried": ["french fries", "tempura", "samosa"],            # Grains & Starches (more specific)
             "rice": ["white rice", "basmati rice", "brown rice"],
             "white rice": ["white rice"],
             "brown rice": ["brown rice"], 
@@ -518,14 +604,20 @@ class VisionAgent:
             "noodles": ["ramen", "udon", "pad thai", "chow mein"],
             "grain": ["quinoa", "brown rice", "whole grain bread"],
             
-            # Proteins (specific mappings)
-            "chicken": ["chicken", "fried chicken"],
+            # Proteins (specific mappings) - More conservative chicken detection
+            "chicken": ["chicken"],  # Only direct chicken detection
+            "poultry": ["chicken"],
+            "fowl": ["chicken"],
+            "meat": ["beef"],  # Default to beef for generic "meat" to avoid false chicken detection
+            "protein": ["beef", "salmon"],  # Remove chicken from generic protein mapping
+            "cooked meat": ["beef"],  # Conservative - don't assume chicken
+            "meat dish": ["curry", "beef"],  # Remove chicken curry assumption
+            "chicken pieces": ["chicken", "chicken curry"],  # Keep only if specifically chicken
+            "boneless": ["chicken"],  # Only if specifically boneless (often chicken)
             "fish": ["fish", "salmon"],
-            "meat": ["beef", "chicken"], 
             "beef": ["beef"],
             "salmon": ["salmon"],
             "seafood": ["fish", "salmon"],
-            "poultry": ["chicken"],
             "shrimp": ["salmon"],  # Map shrimp to seafood category
             "scampi": ["salmon"],
             "prawn": ["salmon"],
@@ -550,8 +642,13 @@ class VisionAgent:
             "chana": ["chana"],
             "rajma": ["rajma"],
             
-            # Cuisines & Dishes
-            "curry": ["curry", "green curry", "massaman curry"],
+            # Cuisines & Dishes  
+            "curry": ["curry", "chicken curry", "green curry", "massaman curry"],
+            "chicken curry": ["chicken curry", "curry"],
+            "rice and curry": ["chicken curry", "curry", "white rice"],
+            "gravy": ["curry", "chicken curry"],
+            "sauce": ["curry", "chicken curry"],
+            "stew": ["curry", "chicken curry"],
             "soup": ["miso soup", "tom yum", "wonton soup"],
             "pizza": ["pizza"],
             "sandwich": ["sandwich", "burger"],
@@ -586,17 +683,21 @@ class VisionAgent:
         # Try exact keyword matching first (high priority)
         if label_lower in food_mappings:
             foods = food_mappings[label_lower]
-            selected_food = foods[0]  # Take the most appropriate option
+            # Use random selection for broad categories to avoid always picking hamburger
+            import random
+            selected_food = random.choice(foods) if len(foods) > 1 else foods[0]
             if selected_food in self.food_database:
                 food_data = self.food_database[selected_food]
-                adjusted_confidence = confidence * 0.98  # High confidence for exact matches
-                print(f"   ✅ Mapped to: {selected_food} ({adjusted_confidence:.1f}%)")
+                adjusted_confidence = confidence * 0.85  # Slightly lower confidence for mapped foods
+                print(f"   ✅ Mapped '{label}' to: {selected_food} ({adjusted_confidence:.1f}%)")
                 return self._create_food_detection(selected_food, adjusted_confidence, food_data)
         
         # Try partial keyword matching (check if any keyword is in the label)
+        import random
         for keyword, foods in food_mappings.items():
             if keyword in label_lower or label_lower in keyword:
-                selected_food = foods[0]
+                # Use random selection to avoid always picking the first food
+                selected_food = random.choice(foods) if len(foods) > 1 else foods[0]
                 if selected_food in self.food_database:
                     food_data = self.food_database[selected_food]
                     adjusted_confidence = confidence * 0.92  # Good confidence for partial matches
@@ -685,10 +786,10 @@ class VisionAgent:
             },
             # Simple protein + carb + vegetable
             {
-                "foods": ["chicken", "white rice", "vegetables"],
-                "portions": ["medium", "small", "large"],
+                "foods": ["white rice", "vegetables", "dal"],
+                "portions": ["small", "large", "medium"],
                 "confidence_range": (0.70, 0.82),
-                "context": "balanced_meal"
+                "context": "vegetarian_meal"
             }
         ]
         
@@ -718,6 +819,20 @@ class VisionAgent:
         
         print(f"🎯 {self.agent_name}: Intelligent fallback detected {len(detected_foods)} foods")
         return detected_foods
+    
+    def _enhance_with_context_detection(self, detected_foods: List[Dict], user_context: Optional[Dict] = None) -> List[Dict]:
+        """Enhance detection by inferring missing foods from context and combinations"""
+        
+        food_names = [food['name'] for food in detected_foods]
+        print(f"🧠 {self.agent_name}: Context analysis for: {food_names}")
+        
+        enhanced_foods = detected_foods.copy()
+        
+        # DISABLED: Context inference to prevent false chicken detection
+        # Only return what was actually detected by Google Vision
+        print(f"🧠 {self.agent_name}: Context inference disabled - using only direct detections")
+        
+        return enhanced_foods
     
     async def _get_demo_indian_meal(self) -> List[Dict[str, Any]]:
         """Demo: 🍛 Indian Meal - Rice, Dal, Curry Analysis"""

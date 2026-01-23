@@ -1,0 +1,15 @@
+A1C Test Report
+Patient: Test Patient
+Date: 2026-01-21
+
+Hemoglobin A1C: 8.2%
+Previous A1C: 7.8% (3 months ago)
+
+Lab Results:
+- Current A1C: 8.2%
+- Target: <7.0%
+- Risk: Elevated
+
+Clinical Notes:
+Diabetes management requires adjustment.
+Patient shows suboptimal glycemic control.

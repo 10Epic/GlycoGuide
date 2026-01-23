@@ -45,19 +45,19 @@
             line-height: 1.6;
         }
 
-        /* Header */
         .header {
             background: rgba(255, 255, 255, 0.95);
-            backdrop-filter: blur(10px);
-            border-bottom: 1px solid var(--border-color);
+            backdrop-filter: blur(20px);
+            border-bottom: 1px solid rgba(229, 231, 235, 0.5);
             padding: 1rem 0;
             position: sticky;
             top: 0;
             z-index: 100;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
         }
 
         .header-content {
-            max-width: 1200px;
+            max-width: 1400px;
             margin: 0 auto;
             padding: 0 2rem;
             display: flex;
@@ -80,6 +80,30 @@
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
             background-clip: text;
+        }
+
+        /* Enhanced Navigation */
+        .nav-menu {
+            display: flex;
+            align-items: center;
+            gap: 2rem;
+        }
+
+        .nav-item {
+            padding: 0.5rem 1rem;
+            border-radius: var(--border-radius);
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-weight: 500;
+            transition: var(--transition);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .nav-item:hover, .nav-item.active {
+            background: rgba(37, 99, 235, 0.1);
+            color: var(--primary-color);
         }
 
         .system-status {
@@ -108,48 +132,59 @@
 
         /* Main Container */
         .container {
-            max-width: 1200px;
+            max-width: 1400px;
             margin: 0 auto;
             padding: 2rem;
         }
 
-        /* Hero Section */
+        /* Enhanced Hero Section */
         .hero {
             text-align: center;
             margin-bottom: 3rem;
+            padding: 2rem 0;
         }
 
         .hero h1 {
-            font-size: 3rem;
+            font-size: clamp(2rem, 5vw, 3.5rem);
             font-weight: 700;
             color: white;
             margin-bottom: 1rem;
             text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            line-height: 1.2;
         }
 
         .hero p {
-            font-size: 1.25rem;
+            font-size: clamp(1rem, 2.5vw, 1.25rem);
             color: rgba(255, 255, 255, 0.9);
-            max-width: 600px;
+            max-width: 700px;
             margin: 0 auto 2rem;
             font-weight: 400;
         }
 
         .hero-stats {
-            display: flex;
-            justify-content: center;
-            gap: 2rem;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1.5rem;
             margin-top: 2rem;
+            max-width: 800px;
+            margin-left: auto;
+            margin-right: auto;
         }
 
         .stat {
             background: rgba(255, 255, 255, 0.1);
             backdrop-filter: blur(10px);
             border: 1px solid rgba(255, 255, 255, 0.2);
-            padding: 1rem 1.5rem;
+            padding: 1.5rem;
             border-radius: var(--border-radius-lg);
             text-align: center;
             color: white;
+            transition: var(--transition);
+        }
+
+        .stat:hover {
+            transform: translateY(-2px);
+            background: rgba(255, 255, 255, 0.15);
         }
 
         .stat-value {
@@ -164,20 +199,93 @@
             margin-top: 0.25rem;
         }
 
-        /* Main Content */
+        /* Enhanced Main Content with Tabs */
         .main-content {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 2rem;
+            background: var(--bg-primary);
+            border-radius: var(--border-radius-lg);
+            box-shadow: var(--shadow-xl);
+            border: 1px solid var(--border-color);
+            overflow: hidden;
             margin-bottom: 3rem;
         }
 
-        /* Upload Section */
+        /* Tab Navigation */
+        .tab-navigation {
+            display: flex;
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .tab-button {
+            flex: 1;
+            padding: 1rem 1.5rem;
+            background: none;
+            border: none;
+            font-size: 1rem;
+            font-weight: 500;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: var(--transition);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            border-bottom: 3px solid transparent;
+        }
+
+        .tab-button:hover {
+            background: rgba(37, 99, 235, 0.05);
+            color: var(--text-primary);
+        }
+
+        .tab-button.active {
+            background: var(--bg-primary);
+            color: var(--primary-color);
+            border-bottom-color: var(--primary-color);
+        }
+
+        .tab-content {
+            padding: 2rem;
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        /* Responsive Grid Layout */
+        .content-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+        }
+
+        @media (max-width: 768px) {
+            .content-grid {
+                grid-template-columns: 1fr;
+                gap: 1.5rem;
+            }
+            
+            .tab-navigation {
+                flex-direction: column;
+            }
+            
+            .tab-button {
+                border-bottom: 1px solid var(--border-color);
+                border-right: none;
+            }
+            
+            .tab-button:last-child {
+                border-bottom: none;
+            }
+        }
+
+        /* Enhanced Upload Section */
         .upload-section {
             background: var(--bg-primary);
             border-radius: var(--border-radius-lg);
             padding: 2rem;
-            box-shadow: var(--shadow-xl);
+            box-shadow: var(--shadow-lg);
             border: 1px solid var(--border-color);
         }
 
@@ -193,6 +301,7 @@
 
         .section-title i {
             color: var(--primary-color);
+            font-size: 1.25rem;
         }
 
         .upload-area {
@@ -200,44 +309,61 @@
             border-radius: var(--border-radius-lg);
             padding: 3rem 2rem;
             text-align: center;
-            transition: var(--transition);
+            transition: all 0.3s ease;
             cursor: pointer;
             position: relative;
-            background: var(--bg-secondary);
+            background: linear-gradient(135deg, var(--bg-secondary), #fafbfc);
+            min-height: 200px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
         }
 
         .upload-area:hover {
             border-color: var(--primary-color);
-            background: rgba(37, 99, 235, 0.02);
+            background: linear-gradient(135deg, rgba(37, 99, 235, 0.02), rgba(37, 99, 235, 0.05));
+            transform: scale(1.01);
         }
 
         .upload-area.dragover {
-            border-color: var(--primary-color);
-            background: rgba(37, 99, 235, 0.05);
+            border-color: var(--secondary-color);
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.05), rgba(16, 185, 129, 0.1));
             transform: scale(1.02);
+            box-shadow: 0 0 20px rgba(16, 185, 129, 0.2);
         }
 
         .upload-icon {
-            font-size: 3rem;
+            font-size: 3.5rem;
             color: var(--text-light);
             margin-bottom: 1rem;
+            transition: var(--transition);
+        }
+
+        .upload-area:hover .upload-icon {
+            color: var(--primary-color);
+            transform: scale(1.1);
         }
 
         .upload-text {
             font-size: 1.125rem;
             color: var(--text-secondary);
             margin-bottom: 0.5rem;
+            font-weight: 500;
         }
 
         .upload-subtext {
             font-size: 0.875rem;
             color: var(--text-light);
+            max-width: 300px;
+            line-height: 1.4;
         }
 
         .file-input {
             display: none;
         }
 
+        /* Enhanced Image Preview */
         .image-preview {
             margin-top: 1.5rem;
             text-align: center;
@@ -246,70 +372,145 @@
 
         .preview-image {
             max-width: 100%;
-            max-height: 300px;
-            border-radius: var(--border-radius);
-            box-shadow: var(--shadow-md);
+            max-height: 350px;
+            border-radius: var(--border-radius-lg);
+            box-shadow: var(--shadow-lg);
             border: 1px solid var(--border-color);
+            transition: var(--transition);
+        }
+
+        .preview-image:hover {
+            transform: scale(1.02);
+            box-shadow: var(--shadow-xl);
         }
 
         .image-info {
             margin-top: 1rem;
-            padding: 1rem;
-            background: var(--bg-secondary);
+            padding: 1.25rem;
+            background: linear-gradient(135deg, var(--bg-secondary), #f8fafc);
             border-radius: var(--border-radius);
             font-size: 0.875rem;
             color: var(--text-secondary);
+            border: 1px solid rgba(229, 231, 235, 0.5);
         }
 
-        /* Action Buttons */
+        .image-meta {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 1rem;
+            margin-top: 0.75rem;
+        }
+
+        .meta-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.8rem;
+        }
+
+        .meta-item i {
+            color: var(--primary-color);
+        }
+
+        /* Enhanced Action Buttons */
         .action-buttons {
             margin-top: 2rem;
             display: flex;
+            flex-wrap: wrap;
             gap: 1rem;
         }
 
         .btn {
-            padding: 0.75rem 1.5rem;
+            padding: 0.875rem 1.75rem;
             border: none;
             border-radius: var(--border-radius);
             font-size: 1rem;
             font-weight: 500;
             cursor: pointer;
-            transition: var(--transition);
+            transition: all 0.2s ease;
             text-decoration: none;
             display: inline-flex;
             align-items: center;
             gap: 0.5rem;
             justify-content: center;
-            min-width: 140px;
+            min-width: 160px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            transition: left 0.5s;
+        }
+
+        .btn:hover::before {
+            left: 100%;
         }
 
         .btn-primary {
-            background: var(--primary-color);
+            background: linear-gradient(135deg, var(--primary-color), var(--primary-dark));
             color: white;
-            box-shadow: var(--shadow-sm);
-        }
-
-        .btn-primary:hover {
-            background: var(--primary-dark);
-            transform: translateY(-1px);
             box-shadow: var(--shadow-md);
         }
 
+        .btn-primary:hover {
+            background: linear-gradient(135deg, var(--primary-dark), #1e40af);
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-lg);
+        }
+
         .btn-secondary {
-            background: var(--bg-secondary);
+            background: linear-gradient(135deg, var(--bg-secondary), var(--bg-tertiary));
             color: var(--text-primary);
             border: 1px solid var(--border-color);
         }
 
         .btn-secondary:hover {
-            background: var(--bg-tertiary);
+            background: linear-gradient(135deg, var(--bg-tertiary), #e2e8f0);
+            transform: translateY(-1px);
+            box-shadow: var(--shadow-md);
+        }
+
+        .btn-accent {
+            background: linear-gradient(135deg, var(--accent-color), #f59e0b);
+            color: white;
+            box-shadow: var(--shadow-md);
+        }
+
+        .btn-accent:hover {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-lg);
         }
 
         .btn:disabled {
             opacity: 0.6;
             cursor: not-allowed;
             transform: none !important;
+            box-shadow: none !important;
+        }
+
+        .btn:disabled::before {
+            display: none;
+        }
+
+        /* Button Icons */
+        .btn i {
+            font-size: 1.1rem;
+        }
+
+        .btn-loading {
+            position: relative;
+        }
+
+        .btn-loading i {
+            animation: spin 1s linear infinite;
         }
 
         /* Analysis Section */
@@ -653,33 +854,307 @@
         .toast.warning {
             border-left: 4px solid var(--warning-color);
         }
+
+        /* Enhanced UI Components */
+        .goal-dashboard, .progress-dashboard {
+            padding: 2rem 0;
+        }
+
+        .goal-stats, .progress-summary {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+
+        .stat-card, .progress-card {
+            background: linear-gradient(135deg, var(--bg-secondary), #f8fafc);
+            padding: 1.5rem;
+            border-radius: var(--border-radius-lg);
+            border: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            transition: var(--transition);
+        }
+
+        .stat-card:hover, .progress-card:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-lg);
+        }
+
+        .stat-card i, .progress-card i {
+            font-size: 2rem;
+            color: var(--primary-color);
+            background: rgba(37, 99, 235, 0.1);
+            padding: 0.75rem;
+            border-radius: 50%;
+            min-width: 50px;
+            text-align: center;
+        }
+
+        .stat-info, .progress-info {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .stat-number, .progress-value {
+            font-size: 1.75rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            line-height: 1;
+        }
+
+        .stat-label, .progress-label {
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+            font-weight: 500;
+            margin-top: 0.25rem;
+        }
+
+        /* Achievements Styling */
+        .achievements {
+            margin: 2rem 0;
+        }
+
+        .achievement-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 1rem;
+        }
+
+        .achievement-card {
+            background: linear-gradient(135deg, #f0f9ff, #dbeafe);
+            border: 2px solid var(--accent-color);
+            border-radius: var(--border-radius-lg);
+            padding: 1.5rem;
+            text-align: center;
+            transition: var(--transition);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .achievement-card::before {
+            content: '';
+            position: absolute;
+            top: -2px;
+            left: -2px;
+            right: -2px;
+            bottom: -2px;
+            background: linear-gradient(45deg, var(--accent-color), var(--primary-color));
+            border-radius: var(--border-radius-lg);
+            z-index: -1;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .achievement-card:hover {
+            transform: translateY(-3px) scale(1.02);
+            box-shadow: 0 10px 25px rgba(37, 99, 235, 0.2);
+        }
+
+        .achievement-card:hover::before {
+            opacity: 1;
+        }
+
+        .achievement-title {
+            font-size: 1.125rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin-bottom: 0.5rem;
+        }
+
+        .achievement-description {
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+            margin-bottom: 1rem;
+            line-height: 1.4;
+        }
+
+        .achievement-date {
+            font-size: 0.8rem;
+            color: var(--accent-color);
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+        }
+
+        /* Enhanced Responsive Design */
+        @media (max-width: 1024px) {
+            .nav-menu {
+                gap: 1rem;
+            }
+            
+            .nav-item span {
+                display: none;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .header-content {
+                padding: 0 1rem;
+                flex-wrap: wrap;
+                gap: 1rem;
+            }
+
+            .nav-menu {
+                order: 3;
+                width: 100%;
+                justify-content: center;
+                padding-top: 1rem;
+                border-top: 1px solid var(--border-color);
+            }
+
+            .container {
+                padding: 1rem;
+            }
+
+            .hero h1 {
+                font-size: 2rem;
+            }
+
+            .hero p {
+                font-size: 1rem;
+            }
+
+            .hero-stats {
+                grid-template-columns: repeat(2, 1fr);
+                gap: 1rem;
+            }
+
+            .analysis-details {
+                grid-template-columns: 1fr;
+            }
+
+            .action-buttons {
+                flex-direction: column;
+            }
+
+            .demo-buttons {
+                flex-direction: column;
+            }
+
+            .goal-stats, .progress-summary {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* Loading States */
+        .btn-loading::after {
+            content: '';
+            position: absolute;
+            width: 16px;
+            height: 16px;
+            margin: auto;
+            border: 2px solid transparent;
+            border-top-color: currentColor;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        /* Enhanced Animations */
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .fade-in-up {
+            animation: fadeInUp 0.5s ease-out;
+        }
+
+        /* Focus States for Accessibility */
+        .tab-button:focus,
+        .nav-item:focus,
+        .btn:focus {
+            outline: 2px solid var(--primary-color);
+            outline-offset: 2px;
+        }
+
+        .upload-area:focus-within {
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+        }
+
+        /* Dark Mode Support (Future Enhancement) */
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --text-primary: #f9fafb;
+                --text-secondary: #d1d5db;
+                --text-light: #9ca3af;
+                --bg-primary: #1f2937;
+                --bg-secondary: #374151;
+                --bg-tertiary: #4b5563;
+                --border-color: #4b5563;
+            }
+            
+            body {
+                background: linear-gradient(135deg, #1f2937 0%, #111827 100%);
+            }
+        }
+        
+        .toast.error {
+            border-left: 4px solid var(--error-color);
+        }
+
+        .toast.warning {
+            border-left: 4px solid var(--warning-color);
+        }
     </style>
 </head>
 <body>
-    <!-- Header -->
+    <!-- Enhanced Header with Navigation -->
     <header class="header">
         <div class="header-content">
             <div class="logo">
                 <i class="fas fa-apple-alt"></i>
                 <span>GlycoGuide™</span>
             </div>
+            
+            <!-- Enhanced Navigation Menu -->
+            <nav class="nav-menu">
+                <a href="#meal-analysis" class="nav-item active" data-tab="meal-analysis">
+                    <i class="fas fa-camera"></i>
+                    <span>Meal Analysis</span>
+                </a>
+                <a href="#a1c-reports" class="nav-item" data-tab="a1c-reports">
+                    <i class="fas fa-file-medical"></i>
+                    <span>A1C Reports</span>
+                </a>
+                <a href="#goal-tracking" class="nav-item" data-tab="goal-tracking">
+                    <i class="fas fa-bullseye"></i>
+                    <span>Goal Tracking</span>
+                </a>
+                <a href="#progress" class="nav-item" data-tab="progress">
+                    <i class="fas fa-chart-line"></i>
+                    <span>Progress</span>
+                </a>
+            </nav>
+            
             <div class="system-status">
                 <div class="status-indicator"></div>
-                <span id="systemStatus">AI System Ready</span>
+                <span id="systemStatus">Enhanced AI Ready</span>
             </div>
         </div>
     </header>
 
     <!-- Main Container -->
     <div class="container">
-        <!-- Hero Section -->
+        <!-- Enhanced Hero Section -->
         <section class="hero">
-            <h1>AI Food Coach for A1C Management</h1>
-            <p>Get instant A1C-friendly meal analysis with personalized recommendations. Simply take a photo of your meal and let our multi-agent AI system provide actionable insights in 2-3 seconds.</p>
+            <h1>AI-Powered Diabetes Management Platform</h1>
+            <p>Complete A1C management solution with meal analysis, medical report processing, goal planning, and progress tracking. Upload your A1C reports, set personalized goals, and track your journey with our multi-LLM AI system.</p>
             
             <div class="hero-stats">
                 <div class="stat">
-                    <span class="stat-value">4</span>
+                    <span class="stat-value">7</span>
                     <span class="stat-label">AI Agents</span>
                 </div>
                 <div class="stat">
@@ -687,8 +1162,8 @@
                     <span class="stat-label">Foods Detected</span>
                 </div>
                 <div class="stat">
-                    <span class="stat-value">2-3s</span>
-                    <span class="stat-label">Analysis Time</span>
+                    <span class="stat-value">3</span>
+                    <span class="stat-label">LLM Models</span>
                 </div>
                 <div class="stat">
                     <span class="stat-value">95%</span>
@@ -722,66 +1197,236 @@
             </div>
         </section>
 
-        <!-- Main Content -->
+        <!-- Enhanced Main Content with Tabs -->
         <div class="main-content">
-            <!-- Upload Section -->
-            <section class="upload-section">
-                <h2 class="section-title">
+            <!-- Tab Navigation -->
+            <div class="tab-navigation">
+                <button class="tab-button active" data-tab="meal-analysis">
                     <i class="fas fa-camera"></i>
-                    Upload Meal Photo
-                </h2>
-                
-                <div class="upload-area" onclick="document.getElementById('fileInput').click()">
-                    <div class="upload-icon">
-                        <i class="fas fa-cloud-upload-alt"></i>
-                    </div>
-                    <div class="upload-text">Click to upload or drag and drop</div>
-                    <div class="upload-subtext">Supports JPG, PNG, WebP (max 10MB)</div>
-                </div>
-                
-                <input type="file" id="fileInput" class="file-input" accept="image/*" onchange="handleFileSelect(event)">
-                
-                <div class="image-preview" id="imagePreview">
-                    <img id="previewImage" class="preview-image" alt="Meal preview">
-                    <div class="image-info" id="imageInfo"></div>
-                </div>
-                
-                <div class="action-buttons">
-                    <button class="btn btn-primary" id="analyzeBtn" onclick="analyzeMeal()" disabled>
-                        <i class="fas fa-brain"></i>
-                        Analyze with AI
-                    </button>
-                    <button class="btn btn-secondary" onclick="clearImage()">
-                        <i class="fas fa-trash"></i>
-                        Clear
-                    </button>
-                </div>
-            </section>
-
-            <!-- Analysis Section -->
-            <section class="analysis-section">
-                <h2 class="section-title">
+                    <span>Meal Analysis</span>
+                </button>
+                <button class="tab-button" data-tab="a1c-reports">
+                    <i class="fas fa-file-medical"></i>
+                    <span>A1C Reports</span>
+                </button>
+                <button class="tab-button" data-tab="goal-tracking">
+                    <i class="fas fa-bullseye"></i>
+                    <span>Goal Planning</span>
+                </button>
+                <button class="tab-button" data-tab="progress">
                     <i class="fas fa-chart-line"></i>
-                    AI Analysis Results
-                </h2>
-                
-                <div class="analysis-placeholder" id="analysisPlaceholder">
-                    <i class="fas fa-microscope"></i>
-                    <p>Upload a meal photo to get instant A1C-friendly analysis and personalized recommendations.</p>
+                    <span>Progress Tracking</span>
+                </button>
+            </div>
+
+            <!-- Meal Analysis Tab -->
+            <div class="tab-content active" id="meal-analysis-tab">
+                <div class="content-grid">
+                    <!-- Upload Section -->
+                    <section class="upload-section">
+                        <h2 class="section-title">
+                            <i class="fas fa-camera"></i>
+                            Upload Meal Photo
+                        </h2>
+                        
+                        <div class="upload-area" onclick="document.getElementById('fileInput').click()">
+                            <div class="upload-icon">
+                                <i class="fas fa-cloud-upload-alt"></i>
+                            </div>
+                            <div class="upload-text">Click to upload or drag and drop</div>
+                            <div class="upload-subtext">Supports JPG, PNG, WebP (max 10MB)<br>Get instant A1C-friendly analysis in seconds</div>
+                        </div>
+                        
+                        <input type="file" id="fileInput" class="file-input" accept="image/*" onchange="handleFileSelect(event)">
+                        
+                        <div class="image-preview" id="imagePreview">
+                            <img id="previewImage" class="preview-image" alt="Meal preview">
+                            <div class="image-info" id="imageInfo">
+                                <div class="image-meta" id="imageMeta"></div>
+                            </div>
+                        </div>
+                        
+                        <div class="action-buttons">
+                            <button class="btn btn-primary" id="analyzeBtn" onclick="analyzeMeal()" disabled>
+                                <i class="fas fa-brain"></i>
+                                Analyze with AI
+                            </button>
+                            <button class="btn btn-secondary" onclick="clearImage()">
+                                <i class="fas fa-trash"></i>
+                                Clear
+                            </button>
+                            <button class="btn btn-accent" onclick="runRandomDemo()">
+                                <i class="fas fa-magic"></i>
+                                Try Demo
+                            </button>
+                        </div>
+                    </section>
+
+                    <!-- Analysis Results Section -->
+                    <section class="analysis-section">
+                        <h2 class="section-title">
+                            <i class="fas fa-microscope"></i>
+                            AI Analysis Results
+                        </h2>
+                        
+                        <div class="analysis-placeholder" id="analysisPlaceholder">
+                            <i class="fas fa-microscope"></i>
+                            <p>Upload a meal photo to get instant A1C-friendly analysis with personalized recommendations from our 7-agent AI system.</p>
+                            <div style="margin-top: 1rem; font-size: 0.875rem; color: var(--text-light);">
+                                <strong>Enhanced Features:</strong> Multi-LLM analysis • Advanced food detection • Personalized recommendations
+                            </div>
+                        </div>
+                        
+                        <div class="loading" id="loadingSection">
+                            <div class="loading-spinner"></div>
+                            <div class="loading-text">Analyzing your meal with AI agents...</div>
+                            <div class="loading-steps" id="loadingSteps">
+                                <div>🔍 Vision Agent: Detecting foods...</div>
+                            </div>
+                        </div>
+                        
+                        <div class="results" id="resultsSection">
+                            <!-- Results will be populated dynamically -->
+                        </div>
+                    </section>
                 </div>
-                
-                <div class="loading" id="loadingSection">
-                    <div class="loading-spinner"></div>
-                    <div class="loading-text">Analyzing your meal with AI agents...</div>
-                    <div class="loading-steps" id="loadingSteps">
-                        <div>🔍 Vision Agent: Detecting foods...</div>
+            </div>
+
+            <!-- A1C Reports Tab -->
+            <div class="tab-content" id="a1c-reports-tab">
+                <div class="content-grid">
+                    <section class="upload-section">
+                        <h2 class="section-title">
+                            <i class="fas fa-file-medical"></i>
+                            Upload A1C Report
+                        </h2>
+                        
+                        <div class="upload-area" onclick="triggerA1CFileInput()">
+                            <div class="upload-icon">
+                                <i class="fas fa-file-medical-alt"></i>
+                            </div>
+                            <div class="upload-text">Upload your A1C lab report</div>
+                            <div class="upload-subtext">Supports PDF, JPG, PNG<br>Get medical analysis and goal suggestions</div>
+                        </div>
+                        
+                        <input type="file" id="a1cFileInput" class="file-input" accept=".pdf,image/*" onchange="handleA1CFileChange(event)">
+                        
+                        <div class="action-buttons">
+                            <button id="analyzeA1CButton" class="btn btn-primary" onclick="analyzeA1C()" disabled>
+                                <i class="fas fa-brain"></i>
+                                Analyze Report
+                            </button>
+                            <button class="btn btn-secondary" onclick="testA1CUpload()" style="margin-left: 10px;">
+                                <i class="fas fa-cog"></i>
+                                Test Upload
+                            </button>
+                            <button class="btn btn-accent" onclick="runA1CDemo()">
+                                <i class="fas fa-demo"></i>
+                                Try A1C Demo
+                            </button>
+                        </div>
+                    </section>
+
+                    <section class="analysis-section">
+                        <h2 class="section-title">
+                            <i class="fas fa-chart-bar"></i>
+                            Medical Analysis
+                        </h2>
+                        
+                        <div class="analysis-placeholder">
+                            <i class="fas fa-file-medical"></i>
+                            <p>Upload your A1C report for comprehensive medical analysis and personalized goal recommendations.</p>
+                            <div style="margin-top: 1rem; font-size: 0.875rem; color: var(--text-light);">
+                                <strong>GPT-4 Medical Analysis:</strong> Risk assessment • Clinical interpretation • Goal suggestions
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </div>
+
+            <!-- Goal Planning Tab -->
+            <div class="tab-content" id="goal-tracking-tab">
+                <section class="upload-section">
+                    <h2 class="section-title">
+                        <i class="fas fa-bullseye"></i>
+                        Goal Planning & Management
+                    </h2>
+                    
+                    <div class="goal-dashboard">
+                        <div class="goal-stats">
+                            <div class="stat-card">
+                                <i class="fas fa-target"></i>
+                                <div class="stat-info">
+                                    <span class="stat-number">3</span>
+                                    <span class="stat-label">Active Goals</span>
+                                </div>
+                            </div>
+                            <div class="stat-card">
+                                <i class="fas fa-check-circle"></i>
+                                <div class="stat-info">
+                                    <span class="stat-number">67%</span>
+                                    <span class="stat-label">Progress</span>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="action-buttons">
+                            <button class="btn btn-primary" onclick="createPersonalizedGoals()">
+                                <i class="fas fa-user-md"></i>
+                                Create Personal Goals (A1C: 8.2%)
+                            </button>
+                            <button class="btn btn-primary" onclick="createNewGoal()">
+                                <i class="fas fa-plus"></i>
+                                Create Goal
+                            </button>
+                            <button class="btn btn-accent" onclick="runGoalsDemo()">
+                                <i class="fas fa-magic"></i>
+                                Try Goal Demo
+                            </button>
+                        </div>
                     </div>
-                </div>
-                
-                <div class="results" id="resultsSection">
-                    <!-- Results will be populated dynamically -->
-                </div>
-            </section>
+                </section>
+            </div>
+
+            <!-- Progress Tracking Tab -->
+            <div class="tab-content" id="progress-tab">
+                <section class="upload-section">
+                    <h2 class="section-title">
+                        <i class="fas fa-chart-line"></i>
+                        Progress Analytics
+                    </h2>
+                    
+                    <div class="progress-dashboard">
+                        <div class="progress-summary">
+                            <div class="progress-card">
+                                <i class="fas fa-calendar-day"></i>
+                                <div class="progress-info">
+                                    <span class="progress-value">28</span>
+                                    <span class="progress-label">Days Tracked</span>
+                                </div>
+                            </div>
+                            <div class="progress-card">
+                                <i class="fas fa-utensils"></i>
+                                <div class="progress-info">
+                                    <span class="progress-value">84</span>
+                                    <span class="progress-label">Meals Analyzed</span>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="action-buttons">
+                            <button class="btn btn-primary" onclick="viewProgressReport()">
+                                <i class="fas fa-chart-bar"></i>
+                                View Report
+                            </button>
+                            <button class="btn btn-accent" onclick="runProgressDemo()">
+                                <i class="fas fa-analytics"></i>
+                                Try Progress Demo
+                            </button>
+                        </div>
+                    </div>
+                </section>
+            </div>
         </div>
     </div>
 
@@ -807,27 +1452,230 @@
         document.addEventListener('DOMContentLoaded', function() {
             initializeApp();
             setupDragAndDrop();
+            setupTabNavigation();
             checkSystemStatus();
         });
 
         async function initializeApp() {
-            console.log('🚀 GlycoGuide™ Frontend Initialized');
+            console.log('🚀 GlycoGuide™ Enhanced Frontend Initialized');
             
             // Load dynamic food count
             await loadFoodDatabaseStats();
             
-            // Check if backend is available
-            try {
-                const response = await fetch(`${API_BASE}/health`);
-                if (response.ok) {
-                    updateSystemStatus('AI System Ready', true);
-                } else {
-                    updateSystemStatus('System Offline', false);
-                }
-            } catch (error) {
-                updateSystemStatus('Connecting...', false);
-                console.warn('Backend not available:', error);
+            // Check enhanced backend first, then fallback
+            await checkEnhancedBackend();
+            
+            // Setup A1C file input handler
+            setupA1CFileHandler();
+        }
+        
+        function setupA1CFileHandler() {
+            const a1cFileInput = document.getElementById('a1cFileInput');
+            const analyzeButton = document.getElementById('analyzeA1CButton');
+            
+            console.log('Setting up A1C file handler...', {
+                fileInput: !!a1cFileInput,
+                analyzeButton: !!analyzeButton
+            });
+            
+            if (a1cFileInput && analyzeButton) {
+                console.log('✅ A1C file handler setup complete');
+                
+                // Add additional event listener as backup
+                a1cFileInput.addEventListener('change', function(e) {
+                    console.log('📁 Backup event listener triggered');
+                    handleA1CFileChange(e);
+                });
+                
+                // Test button click functionality
+                analyzeButton.addEventListener('click', function(e) {
+                    console.log('🖱️ Analyze button clicked');
+                });
+                
+            } else {
+                console.error('❌ A1C elements not found:', {
+                    fileInput: !!a1cFileInput,
+                    analyzeButton: !!analyzeButton
+                });
             }
+        }
+        
+        function triggerA1CFileInput() {
+            console.log('🔍 Triggering A1C file input...');
+            const fileInput = document.getElementById('a1cFileInput');
+            if (fileInput) {
+                fileInput.click();
+                console.log('✅ File input clicked');
+            } else {
+                console.error('❌ File input not found');
+                showToast('File input not found', 'error');
+            }
+        }
+        
+        function testA1CUpload() {
+            console.log('🧪 Testing A1C upload functionality...');
+            
+            const fileInput = document.getElementById('a1cFileInput');
+            const analyzeButton = document.getElementById('analyzeA1CButton');
+            
+            console.log('Elements found:', {
+                fileInput: !!fileInput,
+                analyzeButton: !!analyzeButton,
+                files: fileInput ? fileInput.files.length : 0
+            });
+            
+            if (fileInput && analyzeButton) {
+                // Manually enable the button for testing
+                analyzeButton.disabled = false;
+                analyzeButton.style.opacity = '1';
+                analyzeButton.style.cursor = 'pointer';
+                showToast('✅ Analyze button manually enabled for testing', 'success');
+                console.log('✅ Button enabled manually');
+            } else {
+                showToast('❌ Elements not found', 'error');
+            }
+        }
+        
+        function handleA1CFileChange(event) {
+            console.log('📁 A1C file change event triggered');
+            const files = event.target.files;
+            const analyzeButton = document.getElementById('analyzeA1CButton');
+            
+            console.log('File change details:', {
+                filesCount: files.length,
+                fileName: files.length > 0 ? files[0].name : 'none',
+                fileSize: files.length > 0 ? files[0].size : 0,
+                fileType: files.length > 0 ? files[0].type : 'none',
+                button: !!analyzeButton
+            });
+            
+            if (files.length > 0 && analyzeButton) {
+                const file = files[0];
+                
+                // Enable button with multiple methods
+                analyzeButton.disabled = false;
+                analyzeButton.removeAttribute('disabled');
+                analyzeButton.classList.remove('disabled');
+                analyzeButton.style.opacity = '1';
+                analyzeButton.style.cursor = 'pointer';
+                
+                analyzeButton.innerHTML = '<i class="fas fa-brain"></i> Analyze Report';
+                
+                showToast(`✅ File ready: ${file.name} (${(file.size/1024/1024).toFixed(2)}MB)`, 'success');
+                
+                console.log('✅ Analyze button enabled - all methods applied');
+            } else if (analyzeButton) {
+                analyzeButton.disabled = true;
+                analyzeButton.setAttribute('disabled', 'true');
+                analyzeButton.classList.add('disabled');
+                analyzeButton.style.opacity = '0.6';
+                analyzeButton.style.cursor = 'not-allowed';
+                
+                console.log('❌ Analyze button disabled');
+            }
+        }
+
+        // Enhanced Tab Navigation
+        function setupTabNavigation() {
+            const tabButtons = document.querySelectorAll('.tab-button');
+            const navItems = document.querySelectorAll('.nav-item');
+            
+            // Setup tab buttons
+            tabButtons.forEach(button => {
+                button.addEventListener('click', () => {
+                    const tabId = button.dataset.tab;
+                    switchTab(tabId);
+                });
+            });
+            
+            // Setup nav items
+            navItems.forEach(item => {
+                item.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    const tabId = item.dataset.tab;
+                    if (tabId) {
+                        switchTab(tabId);
+                    }
+                });
+            });
+        }
+
+        function switchTab(tabId) {
+            // Update tab buttons
+            document.querySelectorAll('.tab-button').forEach(btn => {
+                btn.classList.remove('active');
+                if (btn.dataset.tab === tabId) {
+                    btn.classList.add('active');
+                }
+            });
+            
+            // Update nav items
+            document.querySelectorAll('.nav-item').forEach(item => {
+                item.classList.remove('active');
+                if (item.dataset.tab === tabId) {
+                    item.classList.add('active');
+                }
+            });
+            
+            // Update tab content
+            document.querySelectorAll('.tab-content').forEach(content => {
+                content.classList.remove('active');
+            });
+            
+            const activeContent = document.getElementById(`${tabId}-tab`);
+            if (activeContent) {
+                activeContent.classList.add('active');
+                activeContent.classList.add('fade-in-up');
+                
+                // Remove animation class after animation completes
+                setTimeout(() => {
+                    activeContent.classList.remove('fade-in-up');
+                }, 500);
+            }
+            
+            // Update URL hash
+            window.location.hash = tabId;
+        }
+
+        async function checkEnhancedBackend() {
+            const endpoints = [
+                { url: `${API_BASE}/system/status`, type: 'enhanced' },
+                { url: `${API_BASE}/health`, type: 'original' },
+                { url: `${API_BASE}/`, type: 'basic' }
+            ];
+            
+            for (const endpoint of endpoints) {
+                try {
+                    const response = await fetch(endpoint.url);
+                    if (response.ok) {
+                        if (endpoint.type === 'enhanced') {
+                            const data = await response.json();
+                            updateSystemStatus('Enhanced AI Ready', true);
+                            updateSystemStats(data);
+                            showToast('Enhanced capstone features available!', 'success');
+                        } else {
+                            updateSystemStatus('Core AI Ready', true);
+                            showToast('Core features available', 'success');
+                        }
+                        return;
+                    }
+                } catch (error) {
+                    continue;
+                }
+            }
+            
+            updateSystemStatus('System Offline', false);
+            showToast('Backend not available', 'error');
+        }
+
+        function updateSystemStats(data) {
+            // Update agent count in hero stats
+            const agentStats = document.querySelector('.stat-value');
+            if (agentStats && data.agents) {
+                agentStats.textContent = data.agents.length;
+            }
+            
+            console.log('📊 System Status:', data);
         }
 
         async function loadFoodDatabaseStats() {
@@ -1264,6 +2112,484 @@
             setTimeout(() => {
                 toast.style.display = 'none';
             }, 4000);
+        }
+
+        // Capstone Features - Enhanced Functions
+
+        // A1C Analysis Functions
+        async function analyzeA1C() {
+            const fileInput = document.getElementById('a1cFileInput');
+            const file = fileInput.files[0];
+            
+            if (!file) {
+                showToast('Please select an A1C report file', 'warning');
+                return;
+            }
+            
+            showToast('Analyzing A1C report with GPT-4...', 'info');
+            
+            try {
+                const formData = new FormData();
+                formData.append('file', file);
+                
+                const response = await fetch(`${API_BASE}/analyze-a1c`, {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                if (!response.ok) throw new Error('Analysis failed');
+                
+                const result = await response.json();
+                displayA1CResults(result);
+                showToast('A1C analysis complete!', 'success');
+                
+            } catch (error) {
+                console.error('A1C analysis error:', error);
+                showToast('A1C analysis failed. Please try again.', 'error');
+            }
+        }
+
+        async function runA1CDemo() {
+            showToast('Running A1C analysis demo...', 'info');
+            
+            try {
+                const response = await fetch(`${API_BASE}/demo/a1c-sample`);
+                if (!response.ok) throw new Error('Demo failed');
+                
+                const result = await response.json();
+                displayA1CResults(result);
+                switchTab('a1c-reports');
+                showToast('A1C demo analysis complete!', 'success');
+                
+            } catch (error) {
+                console.error('A1C demo error:', error);
+                showToast('Demo not available', 'error');
+            }
+        }
+
+        function displayA1CResults(data) {
+            const section = document.querySelector('#a1c-reports-tab .analysis-section');
+            const analysis = data.analysis || {};
+            
+            section.innerHTML = `
+                <h2 class="section-title">
+                    <i class="fas fa-file-medical"></i>
+                    A1C Medical Analysis
+                </h2>
+                
+                <div class="score-display">
+                    <div class="score-value">${analysis.a1c_value || 'N/A'}%</div>
+                    <div class="score-label">A1C Level</div>
+                    <div class="score-description">Risk Level: ${analysis.risk_level || 'Unknown'}</div>
+                </div>
+                
+                <div class="analysis-details">
+                    <div class="detail-card">
+                        <div class="detail-title">
+                            <i class="fas fa-stethoscope"></i>
+                            Clinical Assessment
+                        </div>
+                        <div class="detail-content">
+                            ${analysis.clinical_interpretation || 'Analysis in progress...'}
+                        </div>
+                    </div>
+                    
+                    <div class="detail-card">
+                        <div class="detail-title">
+                            <i class="fas fa-exclamation-triangle"></i>
+                            Risk Factors
+                        </div>
+                        <div class="detail-content">
+                            ${(analysis.risk_factors || []).map(risk => `• ${risk}`).join('<br>') || 'None identified'}
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="recommendations">
+                    <h3 style="margin-bottom: 1rem;">Medical Recommendations</h3>
+                    ${(analysis.recommendations || []).map(rec => `
+                        <div class="recommendation-card">
+                            <div class="recommendation-title">
+                                <i class="fas fa-user-md"></i>
+                                ${rec.category || 'General'}
+                            </div>
+                            <div class="recommendation-description">${rec.description || rec}</div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        // Goal Planning Functions
+        async function createPersonalizedGoals() {
+            showToast('Creating goals based on your A1C report (8.2%)...', 'info');
+            
+            try {
+                const requestData = {
+                    current_a1c: 8.2,
+                    previous_a1c: 8.5, // Assume slight improvement
+                    user_profile: {
+                        age: 45,
+                        diabetes_type: "type2", 
+                        diagnosis_years: 3,
+                        current_weight: "195 lbs"
+                    }
+                };
+                
+                const response = await fetch(`${API_BASE}/create-goals-from-a1c`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(requestData)
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+                
+                const result = await response.json();
+                displayGoalResults(result);
+                switchTab('goal-tracking');
+                showToast('✅ Personalized goals created for your 8.2% A1C!', 'success');
+                
+            } catch (error) {
+                console.error('Personalized goal creation error:', error);
+                showToast('Error creating personalized goals', 'error');
+            }
+        }
+
+        async function createNewGoal() {
+            showToast('Creating personalized goals with Claude AI...', 'info');
+            
+            try {
+                // Gather user context for goal creation
+                const requestData = {
+                    user_profile: {
+                        age: 45,
+                        diabetes_type: "type2",
+                        diagnosis_years: 3
+                    },
+                    current_metrics: {
+                        current_a1c: 7.2,
+                        target_a1c: 6.8,
+                        current_weight: 195,
+                        target_weight: 180
+                    },
+                    preferences: {
+                        activity_level: "moderate",
+                        dietary_restrictions: [],
+                        goal_intensity: "moderate"
+                    }
+                };
+                
+                const response = await fetch(`${API_BASE}/create-goals`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(requestData)
+                });
+                
+                if (!response.ok) {
+                    // Fallback to demo if real API fails
+                    console.log('Real goal API unavailable, using demo');
+                    await runGoalsDemo();
+                    return;
+                }
+                
+                const result = await response.json();
+                displayGoalResults(result);
+                switchTab('goal-tracking');
+                showToast('✅ Real goals created with Claude AI!', 'success');
+                
+            } catch (error) {
+                console.error('Goal creation error:', error);
+                showToast('Using demo goals (LLM not configured)', 'warning');
+                await runGoalsDemo();
+            }
+        }
+
+        async function runGoalsDemo() {
+            showToast('Generating personalized goals with Claude AI...', 'info');
+            
+            try {
+                const response = await fetch(`${API_BASE}/demo/goals-sample`);
+                if (!response.ok) throw new Error('Demo failed');
+                
+                const result = await response.json();
+                displayGoalResults(result);
+                switchTab('goal-tracking');
+                showToast('Goal planning complete!', 'success');
+                
+            } catch (error) {
+                console.error('Goals demo error:', error);
+                showToast('Demo not available', 'error');
+            }
+        }
+
+        function displayGoalResults(data) {
+            const section = document.querySelector('#goal-tracking-tab');
+            const goals = data.goals || [];
+            
+            section.innerHTML = `
+                <section class="upload-section">
+                    <h2 class="section-title">
+                        <i class="fas fa-bullseye"></i>
+                        Personalized Goal Plan
+                    </h2>
+                    
+                    <div class="goal-dashboard">
+                        <div class="goal-stats">
+                            <div class="stat-card">
+                                <i class="fas fa-target"></i>
+                                <div class="stat-info">
+                                    <span class="stat-number">${goals.length}</span>
+                                    <span class="stat-label">Generated Goals</span>
+                                </div>
+                            </div>
+                            <div class="stat-card">
+                                <i class="fas fa-brain"></i>
+                                <div class="stat-info">
+                                    <span class="stat-number">Claude</span>
+                                    <span class="stat-label">AI Planner</span>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="recommendations">
+                            <h3 style="margin-bottom: 1rem;">SMART Goals</h3>
+                            ${goals.map(goal => `
+                                <div class="recommendation-card">
+                                    <div class="recommendation-title">
+                                        <i class="fas fa-flag"></i>
+                                        ${goal.title || 'Goal'}
+                                    </div>
+                                    <div class="recommendation-description">${goal.description || 'No description'}</div>
+                                    <div class="recommendation-meta">
+                                        <div class="meta-item">
+                                            <i class="fas fa-calendar"></i>
+                                            <span>${goal.timeline || 'No timeline'}</span>
+                                        </div>
+                                        <div class="meta-item">
+                                            <i class="fas fa-chart-line"></i>
+                                            <span>Priority: ${goal.priority || 'Medium'}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                        
+                        <div class="action-buttons">
+                            <button class="btn btn-primary" onclick="createNewGoal()">
+                                <i class="fas fa-plus"></i>
+                                Create New Goal
+                            </button>
+                            <button class="btn btn-accent" onclick="runGoalsDemo()">
+                                <i class="fas fa-magic"></i>
+                                Regenerate Goals
+                            </button>
+                        </div>
+                    </div>
+                </section>
+            `;
+        }
+
+        // Progress Tracking Functions
+        async function viewProgressReport() {
+            showToast('Analyzing progress with Gemini AI...', 'info');
+            
+            try {
+                // Gather historical data for analysis
+                const requestData = {
+                    historical_data: [
+                        // Sample data - in real app, this would come from user's meal logs
+                        {
+                            date: "2026-01-15",
+                            meals: [
+                                { name: "oatmeal", glycemic_load: 16 },
+                                { name: "grilled chicken salad", glycemic_load: 8 }
+                            ],
+                            glucose_avg: 135,
+                            exercise_minutes: 30
+                        },
+                        {
+                            date: "2026-01-16",
+                            meals: [
+                                { name: "brown rice bowl", glycemic_load: 18 },
+                                { name: "vegetable curry", glycemic_load: 12 }
+                            ],
+                            glucose_avg: 142,
+                            exercise_minutes: 45
+                        }
+                    ],
+                    current_goals: [
+                        {
+                            id: "a1c_target",
+                            title: "Reduce A1C to 6.8%",
+                            current_value: 7.2,
+                            target_value: 6.8
+                        }
+                    ],
+                    timeframe: "30_days"
+                };
+                
+                const response = await fetch(`${API_BASE}/track-progress`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(requestData)
+                });
+                
+                if (!response.ok) {
+                    // Fallback to demo if real API fails
+                    console.log('Real progress API unavailable, using demo');
+                    await runProgressDemo();
+                    return;
+                }
+                
+                const result = await response.json();
+                displayProgressResults(result);
+                switchTab('progress-tab');
+                showToast('✅ Real progress analysis with Gemini AI!', 'success');
+                
+            } catch (error) {
+                console.error('Progress analysis error:', error);
+                showToast('Using demo progress (LLM not configured)', 'warning');
+                await runProgressDemo();
+            }
+        }
+
+        async function runProgressDemo() {
+            showToast('Analyzing progress with Gemini AI...', 'info');
+            
+            try {
+                const response = await fetch(`${API_BASE}/demo/progress-sample`);
+                if (!response.ok) throw new Error('Demo failed');
+                
+                const result = await response.json();
+                displayProgressResults(result);
+                switchTab('progress');
+                showToast('Progress analysis complete!', 'success');
+                
+            } catch (error) {
+                console.error('Progress demo error:', error);
+                showToast('Demo not available', 'error');
+            }
+        }
+
+        function displayProgressResults(data) {
+            const section = document.querySelector('#progress-tab');
+            const progress = data.progress || {};
+            const metrics = progress.metrics || [];
+            const achievements = data.achievements || [];
+            
+            section.innerHTML = `
+                <section class="upload-section">
+                    <h2 class="section-title">
+                        <i class="fas fa-chart-line"></i>
+                        Progress Analytics Dashboard
+                    </h2>
+                    
+                    <div class="progress-dashboard">
+                        <div class="progress-summary">
+                            <div class="progress-card">
+                                <i class="fas fa-calendar-check"></i>
+                                <div class="progress-info">
+                                    <span class="progress-value">${progress.days_tracked || 28}</span>
+                                    <span class="progress-label">Days Tracked</span>
+                                </div>
+                            </div>
+                            <div class="progress-card">
+                                <i class="fas fa-utensils"></i>
+                                <div class="progress-info">
+                                    <span class="progress-value">${progress.meals_analyzed || 84}</span>
+                                    <span class="progress-label">Meals Analyzed</span>
+                                </div>
+                            </div>
+                            <div class="progress-card">
+                                <i class="fas fa-brain"></i>
+                                <div class="progress-info">
+                                    <span class="progress-value">Gemini</span>
+                                    <span class="progress-label">AI Analytics</span>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="recommendations">
+                            <h3 style="margin-bottom: 1rem; color: var(--primary-color);">
+                                <i class="fas fa-lightbulb"></i>
+                                Progress Insights & Analysis
+                            </h3>
+                            ${metrics.length > 0 ? metrics.map(metric => `
+                                <div class="recommendation-card">
+                                    <div class="recommendation-title">
+                                        <i class="fas fa-chart-bar"></i>
+                                        ${metric.name || 'Metric'}
+                                    </div>
+                                    <div class="recommendation-description">${metric.analysis || 'No analysis available'}</div>
+                                    <div class="recommendation-meta">
+                                        <div class="meta-item">
+                                            <i class="fas fa-trending-up"></i>
+                                            <span>Trend: ${metric.trend || 'Stable'}</span>
+                                        </div>
+                                        <div class="meta-item">
+                                            <i class="fas fa-bullseye"></i>
+                                            <span>${metric.value || 'N/A'}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            `).join('') : '<p style="text-align: center; color: var(--text-secondary); font-style: italic;">No progress data available. Start tracking meals to see insights!</p>'}
+                        </div>
+                        
+                        ${achievements.length > 0 ? `
+                        <div class="achievements">
+                            <h3 style="margin-bottom: 1rem; color: var(--accent-color);">
+                                <i class="fas fa-trophy"></i>
+                                Recent Achievements
+                            </h3>
+                            <div class="achievement-grid">
+                                ${achievements.map(achievement => `
+                                    <div class="achievement-card">
+                                        <div class="achievement-title">${achievement.title || 'Achievement'}</div>
+                                        <div class="achievement-description">${achievement.description || 'Great work!'}</div>
+                                        <div class="achievement-date">
+                                            <i class="fas fa-calendar"></i>
+                                            ${achievement.earned_date || 'Recently'}
+                                        </div>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                        ` : ''}
+                        
+                        <div class="action-buttons">
+                            <button class="btn btn-primary" onclick="viewProgressReport()">
+                                <i class="fas fa-refresh"></i>
+                                Refresh Report
+                            </button>
+                            <button class="btn btn-accent" onclick="runProgressDemo()">
+                                <i class="fas fa-chart-line"></i>
+                                New Analysis
+                            </button>
+                        </div>
+                    </div>
+                </section>
+            `;
+        }
+
+        // Enhanced Demo Functions
+        function runRandomDemo() {
+            const demos = ['indian_meal', 'healthy_bowl', 'mixed_meal'];
+            const randomDemo = demos[Math.floor(Math.random() * demos.length)];
+            runDemoAnalysis(randomDemo);
+        }
+
+        // Handle initial tab from URL hash
+        if (window.location.hash) {
+            const tabId = window.location.hash.substring(1);
+            switchTab(tabId);
         }
 
         // Periodic system status check
