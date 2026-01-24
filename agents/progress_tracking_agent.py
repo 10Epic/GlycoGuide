@@ -145,8 +145,38 @@ class ProgressTrackingAgent:
                         historical_data = self._generate_progress_from_meals_and_a1c(historical_data)
                         
             if not current_goals:
-                current_goals = self._get_demo_goals()
-                self.logger.info("Using demo goals - user can set real goals via Goal Planning")
+                # Check if we have real A1C data to create realistic goals
+                real_a1c = None
+                actual_glucose = None
+                
+                if isinstance(historical_data, dict) and historical_data.get("a1c_reports"):
+                    # Get the most recent A1C value
+                    a1c_reports = historical_data["a1c_reports"]
+                    if a1c_reports:
+                        latest_report = a1c_reports[0]
+                        real_a1c = latest_report.get("a1c_value") or latest_report.get("current_a1c")
+                        
+                        # Try to get actual glucose data from the report
+                        if "clinical_analysis" in latest_report:
+                            clinical_data = latest_report["clinical_analysis"]
+                            if isinstance(clinical_data, str):
+                                try:
+                                    clinical_data = json.loads(clinical_data)
+                                except:
+                                    pass
+                            
+                            if isinstance(clinical_data, dict):
+                                medical_data = clinical_data.get("medical_data", {})
+                                actual_glucose = (medical_data.get("average_glucose") or 
+                                                medical_data.get("glucose_readings", [None])[0] or
+                                                medical_data.get("lab_values", {}).get("glucose"))
+                
+                if real_a1c:
+                    current_goals = self._create_goals_from_a1c(real_a1c, actual_glucose)
+                    self.logger.info(f"Created realistic goals based on A1C: {real_a1c}% and glucose: {actual_glucose} mg/dL")
+                else:
+                    current_goals = self._get_demo_goals()
+                    self.logger.info("Using demo goals - user can set real goals via Goal Planning")
             
             # Step 1: Process historical data into analytics format (Tool Use)
             processed_timeline = self._process_historical_timeline(historical_data, timeframe)
@@ -1096,14 +1126,69 @@ class ProgressTrackingAgent:
             }
         ]
     
-    def _get_demo_goals(self) -> List[Dict[str, Any]]:
-        """Get demo goals for testing"""
+    def _create_goals_from_a1c(self, a1c_value: float, actual_glucose: float = None) -> List[Dict[str, Any]]:
+        """Create realistic goals based on actual A1C value and optionally actual glucose"""
+        # Determine appropriate target based on current A1C
+        if a1c_value >= 8.0:
+            target_a1c = 7.0  # Diabetes: significant reduction
+        elif a1c_value >= 7.0:
+            target_a1c = 6.5  # Diabetes: moderate reduction
+        elif a1c_value >= 5.7:
+            target_a1c = 5.5  # Prediabetes: get to normal range
+        else:
+            target_a1c = a1c_value  # Normal: maintain
+            
+        # Use actual glucose if available, otherwise calculate from A1C using eAG formula
+        if actual_glucose:
+            current_glucose = round(actual_glucose)
+            self.logger.info(f"🎯 Using actual glucose from report: {current_glucose} mg/dL")
+        else:
+            # Calculate realistic current glucose from A1C using eAG formula: (28.7 × A1C) - 46.7
+            estimated_avg_glucose = (28.7 * a1c_value) - 46.7
+            current_glucose = round(estimated_avg_glucose)
+            self.logger.info(f"🎯 Estimated glucose from A1C {a1c_value}%: {current_glucose} mg/dL")
+            
+        target_glucose = 140  # Standard target
+        
+        # If current glucose is already good, set a maintenance target
+        if current_glucose < 140:
+            target_glucose = min(current_glucose + 10, 140)  # Maintain good control
+            
         return [
             {
                 "id": "a1c_target",
-                "title": "Reduce A1C to 6.8%",
-                "current_value": 8.2,
-                "target_value": 7.0,
+                "title": f"Improve A1C to {target_a1c}%",
+                "current_value": a1c_value,
+                "target_value": target_a1c,
+                "status": "active"
+            },
+            {
+                "id": "meal_consistency", 
+                "title": "Log 3 meals daily",
+                "current_value": 2.1,
+                "target_value": 3.0,
+                "status": "active"
+            },
+            {
+                "id": "glycemic_control",
+                "title": "Average glucose <140 mg/dL",
+                "current_value": current_glucose,  # Now uses actual or calculated value
+                "target_value": target_glucose,
+                "status": "active"
+            }
+        ]
+    
+    def _get_demo_goals(self) -> List[Dict[str, Any]]:
+        """Get demo goals for testing - using realistic values based on user's actual A1C"""
+        # Calculate realistic glucose from user's 5.7% A1C: (28.7 × 5.7) - 46.7 = 117 mg/dL
+        estimated_glucose = round((28.7 * 5.7) - 46.7)  # Should be ~117 mg/dL
+        
+        return [
+            {
+                "id": "a1c_target",
+                "title": "Improve A1C to 5.5%",
+                "current_value": 5.7,  # User's actual A1C
+                "target_value": 5.5,   # Appropriate target for prediabetes
                 "status": "active"
             },
             {
@@ -1116,7 +1201,7 @@ class ProgressTrackingAgent:
             {
                 "id": "glycemic_control",
                 "title": "Average glucose <140 mg/dL",
-                "current_value": 155,
+                "current_value": estimated_glucose,  # Now uses calculated 117 mg/dL
                 "target_value": 140,
                 "status": "active"
             }

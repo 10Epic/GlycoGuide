@@ -666,6 +666,60 @@
             padding: 1.5rem;
             border-radius: var(--border-radius);
             margin-bottom: 1rem;
+            transition: var(--transition);
+        }
+
+        .recommendation-card:hover {
+            box-shadow: var(--shadow-md);
+            transform: translateY(-1px);
+        }
+
+        .recommendation-card.urgent {
+            border-left-color: var(--error-color);
+            background: linear-gradient(135deg, #fee2e2 0%, var(--bg-primary) 100%);
+        }
+
+        .recommendation-category {
+            margin: 2rem 0;
+        }
+
+        .recommendation-category h4 {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .recommendation-title {
+            font-size: 1.125rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 0.75rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .recommendation-description {
+            color: var(--text-secondary);
+            margin-bottom: 0.5rem;
+            line-height: 1.5;
+        }
+
+        .recommendation-timeline {
+            font-size: 0.875rem;
+            color: var(--text-light);
+            font-style: italic;
+            margin-top: 0.5rem;
+        }
+
+        .score-trend {
+            font-size: 0.875rem;
+            color: var(--text-light);
+            margin-top: 0.25rem;
         }
 
         .recommendation-title {
@@ -695,6 +749,20 @@
             align-items: center;
             gap: 0.25rem;
             color: var(--text-light);
+        }
+
+        .priority-high {
+            color: var(--error-color);
+            font-weight: 600;
+        }
+
+        .priority-medium {
+            color: var(--warning-color);
+            font-weight: 500;
+        }
+
+        .priority-low {
+            color: var(--success-color);
         }
 
         .recommendations-section {
@@ -1430,9 +1498,9 @@
                         </div>
                         
                         <div class="action-buttons">
-                            <button class="btn btn-primary" onclick="createPersonalizedGoals()">
+                            <button class="btn btn-primary" onclick="createPersonalizedGoals()" id="create-goals-btn">
                                 <i class="fas fa-user-md"></i>
-                                Create Personal Goals (A1C: 8.2%)
+                                <span id="create-goals-text">Create Personal Goals</span>
                             </button>
                             <button class="btn btn-primary" onclick="createNewGoal()">
                                 <i class="fas fa-plus"></i>
@@ -1513,6 +1581,7 @@
             setupDragAndDrop();
             setupTabNavigation();
             checkSystemStatus();
+            updateA1CButtonText(); // Update button text with stored A1C data
         });
 
         async function initializeApp() {
@@ -2184,12 +2253,19 @@
                 showToast('Please select an A1C report file', 'warning');
                 return;
             }
-            
+
+            console.log('🔬 Starting A1C analysis for file:', file.name, file.size, 'bytes');
             showToast('Analyzing A1C report with GPT-4...', 'info');
             
             try {
                 const formData = new FormData();
                 formData.append('file', file);
+                
+                // Clear any cached analysis data
+                const section = document.querySelector('#a1c-reports-tab .analysis-section');
+                if (section) {
+                    section.innerHTML = '<div class="loading">Analyzing A1C report...</div>';
+                }
                 
                 const response = await fetch(`${API_BASE}/analyze-a1c`, {
                     method: 'POST',
@@ -2199,6 +2275,11 @@
                 if (!response.ok) throw new Error('Analysis failed');
                 
                 const result = await response.json();
+                console.log('🔬 A1C Analysis Result:', result);
+                console.log('🔬 A1C Value:', result?.analysis?.a1c_value, 'Type:', typeof result?.analysis?.a1c_value);
+                
+                // Force switch to a1c-reports tab to show results
+                switchTab('a1c-reports');
                 displayA1CResults(result);
                 showToast('A1C analysis complete!', 'success');
                 
@@ -2226,9 +2307,58 @@
             }
         }
 
+        // Function to update A1C button text based on stored data
+        async function updateA1CButtonText() {
+            try {
+                const response = await fetch(`${API_BASE}/user-profile/default_user`);
+                if (response.ok) {
+                    const userData = await response.json();
+                    const currentA1C = userData.a1c_status?.current_a1c;
+                    
+                    if (currentA1C) {
+                        // Update goal creation button text
+                        const goalButtons = document.querySelectorAll('button[onclick="createPersonalizedGoals()"]');
+                        goalButtons.forEach(button => {
+                            if (button.textContent.includes('A1C:')) {
+                                button.innerHTML = `
+                                    <i class="fas fa-bullseye"></i>
+                                    Create Personal Goals (A1C: ${currentA1C}%)
+                                `;
+                            }
+                        });
+                        
+                        console.log(`✅ Updated button text with stored A1C: ${currentA1C}%`);
+                    }
+                }
+            } catch (error) {
+                console.log('Could not update A1C button text - will use default');
+            }
+        }
+
         function displayA1CResults(data) {
+            console.log('🔬 displayA1CResults called with data:', data);
             const section = document.querySelector('#a1c-reports-tab .analysis-section');
             const analysis = data.analysis || {};
+            
+            console.log('🔬 Analysis object:', analysis);
+            console.log('🔬 A1C Value from analysis:', analysis.a1c_value, 'Type:', typeof analysis.a1c_value);
+            console.log('🔬 Risk Level from analysis:', analysis.risk_level);
+            console.log('🔬 Clinical Interpretation:', analysis.clinical_interpretation);
+            console.log('🔬 Risk Factors:', analysis.risk_factors);
+            console.log('🔬 Recommendations:', analysis.recommendations);
+            
+            const a1cDisplayValue = (analysis.a1c_value && analysis.a1c_value !== 0) ? analysis.a1c_value : 'N/A';
+            console.log('🔬 Final A1C display value:', a1cDisplayValue);
+            
+            // Store the A1C result for goal planning
+            window.lastA1CResult = data;
+            
+            // Update goal planning button text
+            const goalButton = document.getElementById('create-goals-btn');
+            const goalButtonText = document.getElementById('create-goals-text');
+            if (goalButtonText && analysis.a1c_value) {
+                goalButtonText.textContent = `Create Personal Goals (A1C: ${analysis.a1c_value}%)`;
+            }
             
             section.innerHTML = `
                 <h2 class="section-title">
@@ -2237,9 +2367,10 @@
                 </h2>
                 
                 <div class="score-display">
-                    <div class="score-value">${analysis.a1c_value || 'N/A'}%</div>
+                    <div class="score-value">${a1cDisplayValue}%</div>
                     <div class="score-label">A1C Level</div>
-                    <div class="score-description">Risk Level: ${analysis.risk_level || 'Unknown'}</div>
+                    <div class="score-description">Risk Level: ${analysis.risk_level || 'Assessment pending'}</div>
+                    ${analysis.a1c_trend ? `<div class="score-trend">${analysis.a1c_trend}</div>` : ''}
                 </div>
                 
                 <div class="analysis-details">
@@ -2249,7 +2380,7 @@
                             Clinical Assessment
                         </div>
                         <div class="detail-content">
-                            ${analysis.clinical_interpretation || 'Analysis in progress...'}
+                            ${analysis.clinical_interpretation || 'Comprehensive clinical analysis in progress...'}
                         </div>
                     </div>
                     
@@ -2259,9 +2390,21 @@
                             Risk Factors
                         </div>
                         <div class="detail-content">
-                            ${(analysis.risk_factors || []).map(risk => `• ${risk}`).join('<br>') || 'None identified'}
+                            ${(analysis.risk_factors || []).map(risk => `• ${risk}`).join('<br>') || 'Risk assessment in progress...'}
                         </div>
                     </div>
+                    
+                    ${analysis.doctor_recommendations && analysis.doctor_recommendations.length > 0 ? `
+                    <div class="detail-card">
+                        <div class="detail-title">
+                            <i class="fas fa-user-md"></i>
+                            Provider Recommendations
+                        </div>
+                        <div class="detail-content">
+                            ${analysis.doctor_recommendations.map(rec => `• ${rec}`).join('<br>')}
+                        </div>
+                    </div>
+                    ` : ''}
                 </div>
                 
                 <div class="recommendations">
@@ -2273,29 +2416,36 @@
                                 ${rec.category || 'General'}
                             </div>
                             <div class="recommendation-description">${rec.description || rec}</div>
+                            ${rec.priority ? `<div class="recommendation-meta">
+                                <span class="meta-item priority-${rec.priority.toLowerCase()}">
+                                    <i class="fas fa-flag"></i>
+                                    ${rec.priority} Priority
+                                </span>
+                                ${rec.timeline ? `<span class="meta-item"><i class="fas fa-clock"></i> ${rec.timeline}</span>` : ''}
+                            </div>` : ''}
                         </div>
-                    `).join('')}
+                    `).join('') || '<div class="recommendation-card"><div class="recommendation-description">Personalized recommendations being generated based on your comprehensive analysis...</div></div>'}
                 </div>
             `;
         }
 
         // Goal Planning Functions
         async function createPersonalizedGoals() {
-            showToast('Creating goals based on your A1C report (8.2%)...', 'info');
+            showToast('Creating personalized goals...', 'info');
             
             try {
+                // The backend will automatically use the most recent A1C data from database
                 const requestData = {
-                    current_a1c: 8.2,
-                    previous_a1c: 8.5, // Assume slight improvement
-                    user_profile: {
-                        age: 45,
-                        diabetes_type: "type2", 
-                        diagnosis_years: 3,
-                        current_weight: "195 lbs"
+                    user_id: "default_user",
+                    user_preferences: {
+                        timeline: "6 months",
+                        focus_areas: ["nutrition", "exercise", "monitoring"]
                     }
                 };
                 
-                const response = await fetch(`${API_BASE}/create-goals-from-a1c`, {
+                console.log('🎯 DEBUG: Creating goals - backend will use stored A1C data');
+                
+                const response = await fetch(`${API_BASE}/create-goals`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json'
@@ -2310,7 +2460,7 @@
                 const result = await response.json();
                 displayGoalResults(result);
                 switchTab('goal-tracking');
-                showToast('✅ Personalized goals created for your 8.2% A1C!', 'success');
+                showToast('✅ Personalized goals created successfully!', 'success');
                 
             } catch (error) {
                 console.error('Personalized goal creation error:', error);
@@ -2319,21 +2469,17 @@
         }
 
         async function createNewGoal() {
-            showToast('Creating personalized goals with Claude AI...', 'info');
+            showToast('Creating new personalized goal...', 'info');
             
             try {
-                // Gather user context for goal creation
+                // The backend will automatically use the most recent A1C data from database
                 const requestData = {
+                    user_id: "default_user",
+                    goal_type: "a1c_improvement", 
                     user_profile: {
                         age: 45,
                         diabetes_type: "type2",
                         diagnosis_years: 3
-                    },
-                    current_metrics: {
-                        current_a1c: 7.2,
-                        target_a1c: 6.8,
-                        current_weight: 195,
-                        target_weight: 180
                     },
                     preferences: {
                         activity_level: "moderate",
@@ -2341,6 +2487,8 @@
                         goal_intensity: "moderate"
                     }
                 };
+                
+                console.log('🎯 DEBUG: Creating new goal - backend will use stored A1C data');
                 
                 const response = await fetch(`${API_BASE}/create-goals`, {
                     method: 'POST',
@@ -2351,21 +2499,17 @@
                 });
                 
                 if (!response.ok) {
-                    // Fallback to demo if real API fails
-                    console.log('Real goal API unavailable, using demo');
-                    await runGoalsDemo();
-                    return;
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
                 }
                 
                 const result = await response.json();
                 displayGoalResults(result);
                 switchTab('goal-tracking');
-                showToast('✅ Real goals created with Claude AI!', 'success');
+                showToast(`✅ Real goals created for your ${actualA1C}% A1C!`, 'success');
                 
             } catch (error) {
                 console.error('Goal creation error:', error);
-                showToast('Using demo goals (LLM not configured)', 'warning');
-                await runGoalsDemo();
+                showToast('Error creating personalized goals. Please check your A1C upload.', 'error');
             }
         }
 
@@ -2444,8 +2588,8 @@
                                 <i class="fas fa-plus"></i>
                                 Create New Goal
                             </button>
-                            <button class="btn btn-accent" onclick="runGoalsDemo()">
-                                <i class="fas fa-magic"></i>
+                            <button class="btn btn-accent" onclick="createPersonalizedGoals()">
+                                <i class="fas fa-sync"></i>
                                 Regenerate Goals
                             </button>
                         </div>
@@ -2459,12 +2603,13 @@
             showToast('Analyzing progress with Gemini AI...', 'info');
             
             try {
-                // Use real user data from database instead of sample data
+                // Backend will automatically retrieve A1C and other user data from database
                 const requestData = {
-                    user_id: "default_user",  // Use the actual user ID
+                    user_id: "default_user",
                     timeframe: "30_days"
-                    // Let the backend pull real data from the database
                 };
+                
+                console.log('📈 DEBUG: Progress analysis - backend will use stored A1C data');
                 
                 const response = await fetch(`${API_BASE}/track-progress`, {
                     method: 'POST',

@@ -171,31 +171,67 @@ class GoalPlanningAgent:
         """
         Extract relevant planning context from A1C analysis
         """
-        context = {
-            "current_a1c": a1c_analysis.get("medical_data", {}).get("current_a1c", 8.0),
-            "target_a1c": 7.0,
-            "risk_level": a1c_analysis.get("summary", {}).get("risk_level", "Unknown"),
-            "clinical_priorities": a1c_analysis.get("summary", {}).get("priorities", []),
-            "timeline": a1c_analysis.get("summary", {}).get("timeline", "6 months"),
-            "analysis_confidence": a1c_analysis.get("confidence_score", 0.8)
-        }
-        
-        # Calculate goal urgency based on A1C level
-        current_a1c = context["current_a1c"]
-        if current_a1c >= 9.0:
-            context["urgency"] = "immediate"
-            context["target_reduction"] = 2.0  # Aim for 2% reduction
-        elif current_a1c >= 8.0:
-            context["urgency"] = "high"
-            context["target_reduction"] = 1.0  # Aim for 1% reduction  
-        elif current_a1c >= 7.5:
-            context["urgency"] = "moderate"
-            context["target_reduction"] = 0.5  # Aim for 0.5% reduction
-        else:
-            context["urgency"] = "maintenance"
-            context["target_reduction"] = 0.0  # Maintain current level
-        
-        return context
+        try:
+            self.logger.info(f"🎯 DEBUG: Extracting context from A1C analysis keys: {list(a1c_analysis.keys())}")
+            
+            # Extract A1C value from multiple possible locations in the analysis
+            analysis_data = a1c_analysis.get("analysis", {})
+            self.logger.info(f"🎯 DEBUG: Analysis data keys: {list(analysis_data.keys())}")
+            
+            current_a1c = (
+                analysis_data.get("a1c_value") or
+                analysis_data.get("medical_data", {}).get("current_a1c") or
+                analysis_data.get("summary", {}).get("current_a1c") or
+                a1c_analysis.get("a1c_value") or
+                8.0  # Fallback only if nothing found
+            )
+            
+            self.logger.info(f"🎯 Extracted A1C value for goal planning: {current_a1c}%")
+            
+            # Ensure we have valid A1C value
+            if not isinstance(current_a1c, (int, float)):
+                self.logger.warning(f"🎯 Invalid A1C type: {type(current_a1c)}, using default 8.0")
+                current_a1c = 8.0
+            
+            context = {
+                "current_a1c": float(current_a1c),
+                "target_a1c": 7.0,
+                "risk_level": analysis_data.get("risk_level", "Unknown"),
+                "clinical_priorities": analysis_data.get("enhanced_medical_recommendations", {}).get("immediate_actions", []),
+                "timeline": "6 months",
+                "analysis_confidence": a1c_analysis.get("confidence_score", 0.8)
+            }
+            
+            # Calculate goal urgency based on A1C level
+            if context["current_a1c"] >= 9.0:
+                context["urgency"] = "immediate"
+                context["target_reduction"] = 2.0  # Aim for 2% reduction
+            elif context["current_a1c"] >= 8.0:
+                context["urgency"] = "high"
+                context["target_reduction"] = 1.0  # Aim for 1% reduction  
+            elif context["current_a1c"] >= 7.5:
+                context["urgency"] = "moderate"
+                context["target_reduction"] = 0.5  # Aim for 0.5% reduction
+            else:
+                context["urgency"] = "maintenance"
+                context["target_reduction"] = 0.0  # Maintain current level
+            
+            self.logger.info(f"🎯 Final context: {context}")
+            return context
+            
+        except Exception as e:
+            self.logger.error(f"🎯 ERROR extracting planning context: {e}")
+            # Return safe fallback context
+            return {
+                "current_a1c": 8.0,
+                "target_a1c": 7.0,
+                "risk_level": "Unknown",
+                "clinical_priorities": [],
+                "timeline": "6 months",
+                "analysis_confidence": 0.8,
+                "urgency": "high",
+                "target_reduction": 1.0
+            }
     
     async def _generate_strategic_goals(self, context: Dict[str, Any], user_preferences: Optional[Dict]) -> List[Dict[str, Any]]:
         """
@@ -208,13 +244,13 @@ class GoalPlanningAgent:
     
     async def _llm_strategic_planning(self, context: Dict[str, Any], user_preferences: Optional[Dict]) -> List[Dict[str, Any]]:
         """
-        Real LLM strategic planning using Claude
+        Real LLM strategic planning using Anthropic Claude
         """
         try:
             # Create strategic planning prompt
             prompt = self._create_strategic_prompt(context, user_preferences)
             
-            # Make Claude API call
+            # Make Anthropic API call
             message = await self.client.messages.create(
                 model=self.config['model'],
                 max_tokens=self.config['max_tokens'],
@@ -320,20 +356,30 @@ class GoalPlanningAgent:
         target_reduction = context["target_reduction"]
         timeline = context["timeline"]
         
+        # Determine appropriate target A1C based on current level
+        if current_a1c >= 8.0:
+            target_a1c = 7.0  # Target ADA recommended level
+        elif current_a1c >= 7.0:
+            target_a1c = 6.5  # Optimize control
+        elif current_a1c >= 5.7:  # Prediabetes range
+            target_a1c = 5.5  # Target normal range
+        else:
+            target_a1c = current_a1c  # Maintain current good control
+        
         strategic_goals = [
             {
                 "category": "glycemic_control",
-                "title": f"Achieve A1C of {7.0}% in {timeline}",
-                "description": f"Reduce A1C from {current_a1c}% to 7.0% through comprehensive diabetes management",
-                "target_value": 7.0,
+                "title": f"Achieve A1C of {target_a1c}% in {timeline}",
+                "description": f"Reduce A1C from {current_a1c}% to {target_a1c}% through comprehensive diabetes management",
+                "target_value": target_a1c,
                 "current_value": current_a1c,
-                "priority": "high",
+                "priority": "high" if current_a1c >= 7.0 else "medium",
                 "difficulty": "moderate" if target_reduction <= 1.0 else "challenging",
                 "timeline": timeline,
                 "success_criteria": [
-                    f"Monthly A1C reduction of {target_reduction/6:.2f}%",
+                    f"Achieve A1C target of {target_a1c}%",
                     "Maintain target for 3 consecutive months",
-                    "Avoid severe hypoglycemic episodes"
+                    "Avoid hypoglycemic episodes"
                 ]
             },
             {
@@ -535,6 +581,7 @@ class GoalPlanningAgent:
             })
         
         return {
+            "success": True,
             "plan_id": f"gp_{datetime.now().strftime('%Y%m%d_%H%M%S')}",
             "timestamp": datetime.now().isoformat(),
             "agent_type": "goal_planning",

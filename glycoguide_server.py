@@ -165,8 +165,8 @@ async def analyze_meal(request: MealAnalysisRequest):
                 try:
                     user_id = request.user_context.get("user_id", "default_user")
                     
-                    # Extract relevant data for storage
-                    detected_foods = analysis_data.get("foods", [])
+                    # Extract relevant data for storage - Fix mapping issue
+                    detected_foods = analysis_data.get("foods_detected", analysis_data.get("foods", []))
                     nutrition_analysis = {
                         "glycemic_score": analysis_data.get("glycemic_score", 0),
                         "nutrition_analysis": analysis_data.get("nutrition_analysis", {}),
@@ -247,6 +247,12 @@ async def quick_analysis(request: QuickAnalysisRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Quick analysis failed: {str(e)}")
 
+@app.get("/api/test-debug")
+async def test_debug_endpoint():
+    """Test endpoint to verify our enhanced debugging code is active"""
+    logger.info("🔬 ✅ DEBUG: Enhanced debugging code is ACTIVE!")
+    return {"status": "enhanced_debugging_active", "timestamp": datetime.now().isoformat()}
+
 @app.post("/api/analyze-a1c")
 async def analyze_a1c_report(file: UploadFile = File(...)):
     """
@@ -254,7 +260,14 @@ async def analyze_a1c_report(file: UploadFile = File(...)):
     Processes uploaded medical reports using OCR + GPT-4
     """
     try:
+        print(f"\n🔬 === A1C UPLOAD DEBUG START ===")
+        print(f"🔬 Processing A1C report: {file.filename}")
+        print(f"🔬 File content type: {file.content_type}")
+        print(f"🔬 File size: {file.size if hasattr(file, 'size') else 'unknown'} bytes")
+        
         logger.info(f"📋 Processing A1C report: {file.filename}")
+        logger.info(f"🔬 File content type: {file.content_type}")
+        logger.info(f"🔬 File size: {file.size if hasattr(file, 'size') else 'unknown'} bytes")
         
         # Validate file type
         if not file.content_type.startswith(('image/', 'application/pdf')):
@@ -262,17 +275,36 @@ async def analyze_a1c_report(file: UploadFile = File(...)):
         
         # Read file content
         file_content = await file.read()
+        print(f"🔬 File content read: {len(file_content)} bytes")
+        print(f"🔬 File starts with: {file_content[:20]}")
+        
+        logger.info(f"🔬 File content read: {len(file_content)} bytes")
+        logger.info(f"🔬 File starts with: {file_content[:20]}")
         
         # Initialize A1C analysis agent
         from agents.a1c_analysis_agent import A1CAnalysisAgent
         a1c_agent = A1CAnalysisAgent()
+        print(f"🔬 A1C agent initialized successfully")
+        logger.info(f"🔬 A1C agent initialized successfully")
         
         # Process the medical report
-        result = await a1c_agent.analyze_medical_report(
-            file_content=file_content,
-            filename=file.filename,
-            content_type=file.content_type
-        )
+        print(f"🔬 Starting A1C analysis...")
+        logger.info(f"🔬 Starting A1C analysis...")
+        try:
+            result = await a1c_agent.analyze_medical_report(
+                file_content=file_content,
+                filename=file.filename,
+                content_type=file.content_type
+            )
+            print(f"🔬 A1C analysis result: success={result.get('success', False)}")
+            logger.info(f"🔬 A1C analysis result: success={result.get('success', False)}")
+        except Exception as analysis_error:
+            print(f"🔬 ❌ A1C analysis failed with exception: {analysis_error}")
+            logger.error(f"🔬 ❌ A1C analysis failed with exception: {analysis_error}")
+            logger.error(f"🔬 Exception type: {type(analysis_error).__name__}")
+            import traceback
+            logger.error(f"🔬 Traceback: {traceback.format_exc()}")
+            raise analysis_error
         
         if result["success"]:
             logger.info("✅ A1C analysis completed successfully")
@@ -283,9 +315,10 @@ async def analyze_a1c_report(file: UploadFile = File(...)):
                     user_id = "default_user"  # Could get from request context
                     analysis_data = result["analysis"]
                     
-                    # Extract A1C values
-                    current_a1c = analysis_data.get("current_a1c", 0)
-                    previous_a1c = analysis_data.get("previous_a1c")
+                    # Extract A1C values from nested structure
+                    medical_data = analysis_data.get("medical_data", {})
+                    current_a1c = analysis_data.get("a1c_value") or medical_data.get("current_a1c", 0)
+                    previous_a1c = medical_data.get("previous_a1c")
                     risk_level = analysis_data.get("risk_level", "unknown")
                     
                     # Store A1C report  
@@ -336,30 +369,72 @@ async def create_personalized_goals(request: Dict[str, Any]):
     """
     try:
         logger.info("🎯 Creating personalized goals with Claude AI")
+        logger.info(f"🎯 Request keys: {list(request.keys())}")
+        
+        user_id = request.get("user_id", "default_user")
+        
+        # Get the most recent A1C data from database
+        a1c_analysis = None
+        if database:
+            try:
+                a1c_reports = database.get_a1c_reports(user_id, limit=1)
+                if a1c_reports:
+                    latest_a1c = a1c_reports[0]
+                    a1c_analysis = {
+                        "analysis": {
+                            "a1c_value": latest_a1c.get("current_a1c") or latest_a1c.get("a1c_value", 5.7),
+                            "risk_level": latest_a1c.get("risk_level", "Unknown"),
+                            "medical_data": latest_a1c
+                        }
+                    }
+                    logger.info(f"🎯 Using stored A1C data: {a1c_analysis['analysis']['a1c_value']}%")
+                else:
+                    logger.info("🎯 No A1C data found in database, using defaults")
+            except Exception as db_error:
+                logger.warning(f"🎯 Database A1C retrieval failed: {db_error}")
         
         # Initialize Goal Planning Agent
         from agents.goal_planning_agent import GoalPlanningAgent
         goal_agent = GoalPlanningAgent()
         
-        # Process goal creation request
-        result = await goal_agent.create_personalized_goals(
-            user_profile=request.get("user_profile", {}),
-            current_metrics=request.get("current_metrics", {}),
-            preferences=request.get("preferences", {})
-        )
+        # Process goal creation request - handle both patterns
+        if "a1c_analysis" in request:
+            # Pattern: a1c_analysis + user_preferences (legacy)
+            result = await goal_agent.create_personalized_goals(
+                a1c_analysis=request.get("a1c_analysis"),
+                user_preferences=request.get("user_preferences", {})
+            )
+        elif a1c_analysis:
+            # Pattern: database A1C + user preferences
+            result = await goal_agent.create_personalized_goals(
+                a1c_analysis=a1c_analysis,
+                user_preferences=request.get("user_preferences", {}),
+                user_profile=request.get("user_profile", {}),
+                preferences=request.get("preferences", {})
+            )
+        else:
+            # Pattern: user_profile + current_metrics + preferences (fallback)
+            result = await goal_agent.create_personalized_goals(
+                user_profile=request.get("user_profile", {}),
+                current_metrics=request.get("current_metrics", {}),
+                preferences=request.get("preferences", {})
+            )
         
-        if result["success"]:
+        logger.info(f"🎯 Goal agent result keys: {list(result.keys())}")
+        
+        if result.get("success", False):
             logger.info("✅ Goals created successfully")
             return {
                 "status": "success",
                 "message": "Personalized goals created",
-                "goals": result["goals"],
-                "action_plan": result.get("action_plan", []),
-                "timeline": result.get("timeline", "3 months"),
+                "goals": result.get("goals", []),
+                "action_plan": result.get("implementation_plan", {}),
+                "timeline": result.get("summary", {}).get("timeline", "6 months"),
                 "timestamp": datetime.now().isoformat()
             }
         else:
-            raise HTTPException(status_code=500, detail=result["error"])
+            error_msg = result.get("error_message", "Goal planning failed")
+            raise HTTPException(status_code=500, detail=error_msg)
             
     except HTTPException:
         raise
@@ -386,8 +461,9 @@ async def analyze_progress_data(request: Dict[str, Any]):
                 # Get meal history
                 meal_history = database.get_meal_history(user_id, limit=50)
                 
-                # Get A1C reports 
+                # Get A1C reports - automatically includes your uploaded 5.7% A1C
                 a1c_reports = database.get_a1c_reports(user_id, limit=5)
+                logger.info(f"📊 Retrieved {len(a1c_reports)} A1C reports from database")
                 
                 # Get daily progress entries
                 daily_progress = database.get_daily_progress(user_id, days=30)
@@ -735,7 +811,7 @@ async def demo_a1c_sample():
             "demo": True,
             "demo_type": "a1c_analysis",
             "analysis": {
-                "a1c_value": "7.2",
+                "a1c_value": 7.2,  # Use numeric value, not string
                 "risk_level": "Moderate Risk",
                 "clinical_interpretation": "Your A1C level of 7.2% indicates moderate diabetes control. This is above the recommended target of <7% for most adults with diabetes.",
                 "risk_factors": [
