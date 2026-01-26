@@ -348,6 +348,54 @@ class GoalPlanningAgent:
             self.logger.warning(f"Failed to parse strategic response: {e}")
             return self._get_default_strategic_goals()
     
+    def _get_default_strategic_goals(self) -> List[Dict[str, Any]]:
+        """
+        Fallback default strategic goals when LLM fails
+        """
+        return [
+            {
+                "category": "glycemic_control",
+                "title": "Improve A1C Control",
+                "description": "Lower A1C to target range through comprehensive diabetes management",
+                "target_value": 6.5,
+                "timeline": "3-6 months",
+                "priority": "high",
+                "difficulty": "moderate",
+                "success_criteria": ["Regular glucose monitoring", "Medication adherence", "Lifestyle modifications"],
+                "resources_needed": ["Glucose meter", "Medical support", "Nutrition guidance"]
+            },
+            {
+                "category": "nutrition",
+                "title": "Balanced Nutrition",
+                "description": "Follow diabetes-friendly meal planning with portion control",
+                "timeline": "ongoing",
+                "priority": "high", 
+                "difficulty": "moderate",
+                "success_criteria": ["Meal planning", "Carb counting", "Regular meal timing"],
+                "resources_needed": ["Nutrition education", "Meal planning tools", "Food scale"]
+            },
+            {
+                "category": "physical_activity",
+                "title": "Regular Exercise",
+                "description": "Establish consistent exercise routine for blood sugar management",
+                "timeline": "ongoing",
+                "priority": "medium",
+                "difficulty": "moderate",
+                "success_criteria": ["150+ minutes weekly", "Mix cardio and strength", "Regular schedule"],
+                "resources_needed": ["Exercise plan", "Fitness tracking", "Medical clearance"]
+            },
+            {
+                "category": "monitoring",
+                "title": "Blood Sugar Tracking",
+                "description": "Maintain regular glucose monitoring and record keeping",
+                "timeline": "ongoing",
+                "priority": "high",
+                "difficulty": "easy",
+                "success_criteria": ["Daily monitoring", "Pattern recognition", "Data sharing with provider"],
+                "resources_needed": ["Glucose meter", "Test strips", "Logbook or app"]
+            }
+        ]
+    
     def _mock_strategic_planning(self, context: Dict[str, Any], user_preferences: Optional[Dict]) -> List[Dict[str, Any]]:
         """
         Mock strategic planning for demo purposes
