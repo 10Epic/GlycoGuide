@@ -33,6 +33,7 @@ from agents.recommendation_agent import RecommendationAgent
 # ============================================================================
 
 @dataclass
+@dataclass
 class FoodItem:
     name: str
     confidence: float
@@ -185,10 +186,25 @@ class GlycoGuideSystem:
         """Build comprehensive meal analysis response"""
         
         try:
-            # Convert detected foods to structured format
-            foods_detected = [
-                FoodItem(**food) for food in vision_data.get("foods_detected", [])
-            ]
+            # Convert detected foods to structured format with field mapping
+            foods_detected_raw = vision_data.get("foods_detected", [])
+            foods_detected = []
+            
+            for food in foods_detected_raw:
+                try:
+                    # Map vision agent fields to FoodItem fields
+                    food_item = FoodItem(
+                        name=food.get("name", "Unknown"),
+                        confidence=food.get("confidence", 0.8),
+                        portion_size=food.get("portion_size", "medium"),
+                        category=food.get("category", "unknown"),
+                        glycemic_index=food.get("gi_value", 50),  # Map gi_value to glycemic_index
+                        fiber_content=food.get("fiber_content", "medium")
+                    )
+                    foods_detected.append(food_item)
+                except Exception as food_error:
+                    # If individual food conversion fails, keep raw data
+                    foods_detected.append(food)
             
             # Build glycemic profile
             glycemic_profile = GlycemicProfile(**nutrition_data["glycemic_profile"])

@@ -46,7 +46,7 @@ try:
         env_path = os.path.join(script_dir, '.env')
         if os.path.exists(env_path):
             load_dotenv(env_path)
-            logging.info(f"✅ Environment variables loaded from {env_path}")
+            logging.info("Environment variables loaded from " + env_path)
             env_loaded = True
     except NameError:
         pass
@@ -63,7 +63,7 @@ try:
         abs_env_path = '/Users/jagannathmishra/GLYCOGUIDE/.env'
         if os.path.exists(abs_env_path):
             load_dotenv(abs_env_path)
-            logging.info(f"✅ Environment variables loaded from {abs_env_path}")
+            logging.info("Environment variables loaded from " + str(abs_env_path))
             env_loaded = True
     
     if not env_loaded:
