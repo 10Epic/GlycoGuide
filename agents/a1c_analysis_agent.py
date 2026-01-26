@@ -8,6 +8,7 @@ Tools: OCR, PDF parsing, medical data extraction
 import asyncio
 import json
 import logging
+import sys
 import base64
 from typing import Dict, List, Optional, Any
 from datetime import datetime
@@ -560,40 +561,101 @@ class A1CAnalysisAgent:
             'raw_text': text
         }
         
-        # Extract A1C values using regex patterns
+        # Extract A1C values using context-aware parsing
+        all_a1c_candidates = []
         self.logger.info(f"🔬 Testing {len(self.a1c_patterns)} A1C patterns...")
         for i, pattern in enumerate(self.a1c_patterns):
             self.logger.info(f"🔬 Pattern {i+1}: {pattern}")
-            matches = re.findall(pattern, text, re.IGNORECASE | re.MULTILINE | re.DOTALL)
-            self.logger.info(f"🔬 Pattern {i+1} matches: {matches}")
-            if matches:
-                # First match is usually current A1C
+            matches = re.finditer(pattern, text, re.IGNORECASE | re.MULTILINE | re.DOTALL)
+            for match in matches:
                 try:
                     # Handle both single capture and tuple capture patterns
-                    if isinstance(matches[0], tuple):
-                        a1c_value = float(matches[0][0]) if matches[0][0] else float(matches[0][1])
-                    else:
-                        a1c_value = float(matches[0])
-                    
-                    # Validate A1C range (typically 4.0-14.0%)
-                    if 4.0 <= a1c_value <= 14.0:
-                        medical_data['current_a1c'] = a1c_value
-                        self.logger.info(f"🔬 ✅ Found A1C: {medical_data['current_a1c']}")
-                        if len(matches) > 1:
-                            try:
-                                prev_value = float(matches[1][0]) if isinstance(matches[1], tuple) else float(matches[1])
-                                if 4.0 <= prev_value <= 14.0:
-                                    medical_data['previous_a1c'] = prev_value
-                                    self.logger.info(f"🔬 ✅ Found Previous A1C: {medical_data['previous_a1c']}")
-                            except:
-                                pass
-                        break
-                    else:
-                        self.logger.warning(f"🔬 ❌ A1C value {a1c_value} outside valid range (4.0-14.0%)")
-                        continue
-                except ValueError as e:
-                    self.logger.warning(f"🔬 ❌ Failed to convert A1C value '{matches[0]}': {e}")
+                    groups = match.groups()
+                    if groups:
+                        a1c_str = groups[0] if groups[0] else (groups[1] if len(groups) > 1 else None)
+                        if a1c_str:
+                            a1c_value = float(a1c_str)
+                            if 4.0 <= a1c_value <= 14.0:
+                                # Get broader context around the match to determine if it's a result or reference
+                                context_start = max(0, match.start()-100)
+                                context_end = min(len(text), match.end()+100)
+                                context = text[context_start:context_end].lower()
+                                
+                                # Debug: Show the context
+                                self.logger.info(f"🔬 Value {a1c_value} context: '{text[context_start:context_end]}'")
+                                
+                                # Start with base priority
+                                is_reference = any(ref_word in context for ref_word in 
+                                    ['range', 'normal', 'reference', 'between', '- ', 'to '])
+                                priority = 1 if is_reference else 3  # Higher priority for non-reference
+                                
+                                # CRITICAL: Check for result indicators FIRST (highest priority)
+                                result_indicators = ['high', 'elevated', 'abnormal', 'above', 'result']
+                                has_result_indicator = any(indicator in context for indicator in result_indicators)
+                                
+                                # Special check for actual test results with HIGH status
+                                # Look for "X.X High" pattern specifically, not just "high" near "X.X"
+                                high_pattern = rf'\b{re.escape(str(a1c_value))}\s+high\b'
+                                is_actual_high_result = bool(re.search(high_pattern, context, re.IGNORECASE))
+                                
+                                if has_result_indicator:
+                                    if is_actual_high_result:
+                                        priority = 25  # HIGHEST priority for actual test results in "X.X High" format
+                                        self.logger.info(f"🔬 🔥🔥🔥 ACTUAL HIGH TEST RESULT found for {a1c_value}: priority = {priority}")
+                                        print(f"🔬 🔥🔥🔥 ACTUAL HIGH TEST RESULT found for {a1c_value}: priority = {priority}")
+                                    else:
+                                        priority = 10  # High priority for result indicators
+                                        self.logger.info(f"🔬 🔥 RESULT INDICATOR found for {a1c_value}: priority = {priority}")
+                                        print(f"🔬 🔥 RESULT INDICATOR found for {a1c_value}: priority = {priority}")
+                                
+                                # Extra priority boost if it's in a "Value" section or marked as actual test result
+                                if 'value' in context or 'test' in context or 'specimen' in context:
+                                    if not has_result_indicator:  # Only boost if not already high priority
+                                        priority += 2
+                                        self.logger.info(f"🔬 📊 TEST RESULT context for {a1c_value}: priority boosted to {priority}")
+                                
+                                # CRITICAL: Penalize reference ranges ONLY if no result indicator
+                                if is_reference and not has_result_indicator:
+                                    priority = 0  # Very low priority for reference ranges
+                                    self.logger.info(f"🔬 📉 REFERENCE RANGE detected for {a1c_value}: priority = {priority}")
+                                    print(f"🔬 📉 REFERENCE RANGE detected for {a1c_value}: priority = {priority}")
+                                
+                                all_a1c_candidates.append({
+                                    'value': a1c_value,
+                                    'priority': priority,
+                                    'context': context,
+                                    'position': match.start()
+                                })
+                                self.logger.info(f"🔬 A1C candidate: {a1c_value} (priority: {priority})")
+                except (ValueError, IndexError):
                     continue
+        
+        # Sort by priority (highest first), then by position in text
+        all_a1c_candidates.sort(key=lambda x: (-x['priority'], x['position']))
+        
+        # Debug: Show all candidates with details
+        if all_a1c_candidates:
+            self.logger.info(f"🔬 🔍 All A1C candidates found:")
+            print(f"🔬 🔍 All A1C candidates found:")
+            for i, candidate in enumerate(all_a1c_candidates):
+                marker = "⭐" if i == 0 else "  "
+                self.logger.info(f"🔬 {marker} {i+1}. {candidate['value']}% (priority: {candidate['priority']}, pos: {candidate['position']})")
+                print(f"🔬 {marker} {i+1}. {candidate['value']}% (priority: {candidate['priority']}, pos: {candidate['position']})")
+                self.logger.info(f"🔬    Context: '{candidate['context'][:100]}...'")
+                print(f"🔬    Context: '{candidate['context'][:100]}...'")
+        
+        if all_a1c_candidates:
+            best_candidate = all_a1c_candidates[0]
+            medical_data['current_a1c'] = best_candidate['value']
+            self.logger.info(f"🔬 ✅ Selected A1C: {medical_data['current_a1c']}% (priority: {best_candidate['priority']})")
+            print(f"🔬 ✅ Selected A1C: {medical_data['current_a1c']}% (priority: {best_candidate['priority']})")
+            
+            # Look for second best as previous A1C
+            if len(all_a1c_candidates) > 1:
+                second_candidate = all_a1c_candidates[1]
+                if second_candidate['priority'] >= 2:  # Only if it's likely a real result
+                    medical_data['previous_a1c'] = second_candidate['value']
+                    self.logger.info(f"🔬 ✅ Found Previous A1C: {medical_data['previous_a1c']}")
         
         if medical_data['current_a1c'] is None:
             self.logger.warning(f"🔬 ❌ No A1C value found using any pattern")
@@ -645,7 +707,15 @@ class A1CAnalysisAgent:
                 except ValueError:
                     continue
             
-            # 🚨 NARRATIVE TEXT HANDLING: Look for descriptive A1C mentions
+        # 🚨 NARRATIVE TEXT HANDLING: Only run if we don't have a high-priority A1C (priority >= 15)
+        run_narrative_analysis = True
+        if all_a1c_candidates and all_a1c_candidates[0]['priority'] >= 15:
+            run_narrative_analysis = False
+            self.logger.info(f"🔬 ✅ Skipping narrative analysis - high-priority A1C found with priority {all_a1c_candidates[0]['priority']}")
+            print(f"🔬 ✅ Skipping narrative analysis - high-priority A1C found with priority {all_a1c_candidates[0]['priority']}")
+        
+        
+        if run_narrative_analysis:
             print(f"🔬 🚨 Trying narrative text analysis for A1C mentions...")
             self.logger.info(f"🔬 🚨 Trying narrative text analysis for A1C mentions...")
             
@@ -2381,54 +2451,62 @@ Ensure all recommendations are evidence-based, specific to this patient's exact 
                 self.logger.error(f"🔬 ❌ Failed to initialize Google Vision API: {e}")
                 raise Exception(f"Google Vision API initialization failed: {e}")
             
-            # Try pdf2image first (best quality)
+            # Try PyMuPDF first (more reliable, doesn't need poppler)
             images = None
             try:
-                from pdf2image import convert_from_bytes
-                self.logger.info(f"🔬 Trying pdf2image conversion...")
-                print(f"🔬 Trying pdf2image conversion...")
-                images = convert_from_bytes(pdf_data, dpi=300, fmt='PNG')
-                self.logger.info(f"🔬 ✅ pdf2image: Converted PDF to {len(images)} images")
-                print(f"🔬 ✅ pdf2image: Converted PDF to {len(images)} images")
-            except ImportError:
-                self.logger.warning(f"🔬 pdf2image not available, trying alternative method")
-                print(f"🔬 pdf2image not available, trying alternative method")
+                import fitz  # PyMuPDF
+                self.logger.info(f"🔬 ✅ PyMuPDF (fitz) imported successfully!")
+                print(f"🔬 ✅ PyMuPDF (fitz) imported successfully!")
+                self.logger.info(f"🔬 Trying PyMuPDF conversion...")
+                print(f"🔬 Trying PyMuPDF conversion...")
+                
+                pdf_document = fitz.open("pdf", pdf_data)
+                images = []
+                
+                for page_num in range(len(pdf_document)):
+                    page = pdf_document.load_page(page_num)
+                    # Render page to image (300 DPI equivalent)
+                    mat = fitz.Matrix(300/72, 300/72)  # 300 DPI
+                    pix = page.get_pixmap(matrix=mat)
+                    img_data = pix.tobytes("png")
+                    
+                    # Convert to PIL Image
+                    from PIL import Image
+                    import io
+                    images.append(Image.open(io.BytesIO(img_data)))
+                
+                pdf_document.close()
+                self.logger.info(f"🔬 ✅ PyMuPDF: Converted PDF to {len(images)} images")
+                print(f"🔬 ✅ PyMuPDF: Converted PDF to {len(images)} images")
+                
+            except ImportError as e:
+                self.logger.warning(f"🔬 ❌ PyMuPDF import failed: {e}")
+                print(f"🔬 ❌ PyMuPDF import failed: {e}")
             except Exception as e:
-                self.logger.warning(f"🔬 pdf2image failed: {e}, trying alternative method")
-                print(f"🔬 pdf2image failed: {e}, trying alternative method")
+                self.logger.warning(f"🔬 PyMuPDF failed: {e}")
+                print(f"🔬 PyMuPDF failed: {e}")
             
-            # Alternative method: Use PyMuPDF (fitz) if available
+            # Fallback to pdf2image if PyMuPDF failed (requires poppler)
             if images is None:
                 try:
-                    import fitz  # PyMuPDF
-                    self.logger.info(f"🔬 Trying PyMuPDF conversion...")
-                    print(f"🔬 Trying PyMuPDF conversion...")
-                    
-                    pdf_document = fitz.open("pdf", pdf_data)
-                    images = []
-                    
-                    for page_num in range(len(pdf_document)):
-                        page = pdf_document.load_page(page_num)
-                        # Render page to image (300 DPI equivalent)
-                        mat = fitz.Matrix(300/72, 300/72)  # 300 DPI
-                        pix = page.get_pixmap(matrix=mat)
-                        img_data = pix.tobytes("png")
-                        
-                        # Convert to PIL Image
-                        from PIL import Image
-                        import io
-                        images.append(Image.open(io.BytesIO(img_data)))
-                    
-                    pdf_document.close()
-                    self.logger.info(f"🔬 ✅ PyMuPDF: Converted PDF to {len(images)} images")
-                    print(f"🔬 ✅ PyMuPDF: Converted PDF to {len(images)} images")
-                    
-                except ImportError:
-                    self.logger.warning(f"🔬 PyMuPDF not available")
-                    print(f"🔬 PyMuPDF not available")
+                    self.logger.info(f"🔬 🐍 DEBUG: Python path: {sys.path[:3]}...")
+                    print(f"🔬 🐍 DEBUG: Python path: {sys.path[:3]}...")
+                    from pdf2image import convert_from_bytes
+                    self.logger.info(f"🔬 ✅ pdf2image imported successfully!")
+                    print(f"🔬 ✅ pdf2image imported successfully!")
+                    self.logger.info(f"🔬 Trying pdf2image conversion...")
+                    print(f"🔬 Trying pdf2image conversion...")
+                    images = convert_from_bytes(pdf_data, dpi=300, fmt='PNG')
+                    self.logger.info(f"🔬 ✅ pdf2image: Converted PDF to {len(images)} images")
+                    print(f"🔬 ✅ pdf2image: Converted PDF to {len(images)} images")
+                except ImportError as e:
+                    self.logger.warning(f"🔬 ❌ pdf2image import failed: {e}")
+                    print(f"🔬 ❌ pdf2image import failed: {e}")
+                    self.logger.warning(f"🔬 pdf2image not available, trying alternative method")
+                    print(f"🔬 pdf2image not available, trying alternative method")
                 except Exception as e:
-                    self.logger.warning(f"🔬 PyMuPDF failed: {e}")
-                    print(f"🔬 PyMuPDF failed: {e}")
+                    self.logger.warning(f"🔬 pdf2image failed: {e}, trying alternative method")
+                    print(f"🔬 pdf2image failed: {e}, trying alternative method")
             
             # Last resort: Try to extract images from PDF streams
             if images is None:

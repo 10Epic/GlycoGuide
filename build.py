@@ -61,6 +61,19 @@ from typing import Dict, List, Optional, Tuple
 PROJECT_DIR = Path(__file__).parent.absolute()
 sys.path.insert(0, str(PROJECT_DIR))
 
+# Detect virtual environment
+VENV_DIR = PROJECT_DIR / ".venv"
+if VENV_DIR.exists():
+    VENV_PYTHON = VENV_DIR / "bin" / "python3"
+    if VENV_PYTHON.exists():
+        print(f"[AUTO-RECOVERY] Using virtual environment Python: {VENV_PYTHON}")
+    else:
+        VENV_PYTHON = sys.executable
+        print(f"[AUTO-RECOVERY] Virtual env detected but python not found, using: {VENV_PYTHON}")
+else:
+    VENV_PYTHON = sys.executable
+    print(f"[AUTO-RECOVERY] No virtual environment found, using system Python: {VENV_PYTHON}")
+
 # Load environment variables from .env file
 try:
     from dotenv import load_dotenv
@@ -491,7 +504,7 @@ def start_backend_server():
     if is_production():
         # Production: Use uvicorn with multiple workers
         backend_cmd = [
-            sys.executable, "-m", "uvicorn",
+            str(VENV_PYTHON), "-m", "uvicorn",
             "glycoguide_server:app",
             "--host", HOST,
             "--port", str(BACKEND_PORT),
@@ -509,7 +522,7 @@ def start_backend_server():
     elif is_staging():
         # Staging: Uvicorn with fewer workers
         backend_cmd = [
-            sys.executable, "-m", "uvicorn", 
+            str(VENV_PYTHON), "-m", "uvicorn", 
             "glycoguide_server:app",
             "--host", HOST,
             "--port", str(BACKEND_PORT),
@@ -519,7 +532,7 @@ def start_backend_server():
     else:  # Local development
         # Local: Direct Python execution with auto-reload
         backend_cmd = [
-            sys.executable, "glycoguide_server.py"
+            str(VENV_PYTHON), "glycoguide_server.py"
         ]
     
     # Set environment variables
