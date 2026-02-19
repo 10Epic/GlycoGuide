@@ -7,10 +7,15 @@ Supports different LLMs optimized for specific agent tasks
 import os
 from typing import Dict, Any, Optional
 import logging
+from pathlib import Path
 from dotenv import load_dotenv
 
-# Load environment variables
-load_dotenv()
+# Load environment variables - try .env.local first, then .env
+env_path = Path(__file__).parent.parent / '.env.local'
+if env_path.exists():
+    load_dotenv(env_path)
+else:
+    load_dotenv(Path(__file__).parent.parent / '.env')
 
 class LLMConfig:
     """

@@ -101,8 +101,12 @@ class EnhancedGlycoGuideOrchestrator:
             session_id = self._create_session(user_id, "meal_analysis")
             self.logger.info(f"Processing meal image for user {user_id}")
             
+            # Convert bytes to base64 string for vision agent
+            import base64
+            image_base64 = base64.b64encode(image_data).decode('utf-8')
+            
             # Step 1: Vision Agent - Food Detection (unchanged)
-            vision_result = await self.core_agents['vision'].analyze_image(image_data)
+            vision_result = await self.core_agents['vision'].analyze_image(image_base64)
             
             # Step 2: Nutrition Agent - Nutritional Analysis (unchanged)
             nutrition_result = await self.core_agents['nutrition'].analyze_nutrition(

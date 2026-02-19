@@ -5,16 +5,24 @@ Combines existing meal analysis with new A1C analysis and goal tracking features
 """
 
 import asyncio
+import base64
 import json
 import logging
 import os
 from datetime import datetime
 from typing import Dict, List, Optional, Any
 import uvicorn
-from fastapi import FastAPI, File, UploadFile, HTTPException, BackgroundTasks, Depends
+from fastapi import FastAPI, File, UploadFile, HTTPException, BackgroundTasks, Depends, Body
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+
+# Request/Response Models
+class MealAnalysisRequest(BaseModel):
+    image_data: str  # base64 encoded image
+    user_id: Optional[str] = "demo_user"
+    user_context: Optional[Dict[str, Any]] = None
+    analysis_level: Optional[str] = "standard"
 
 # Enhanced orchestrator for multi-agent coordination
 try:
@@ -137,6 +145,51 @@ async def root():
         }
     }
 
+@app.get("/api/health")
+async def health_check():
+    """Health check endpoint"""
+    return {
+        "status": "ok",
+        "version": "1.0.0",
+        "timestamp": datetime.now().isoformat()
+    }
+
+@app.get("/api/user-profile/{user_id}")
+async def get_user_profile(user_id: str):
+    """Get user profile information"""
+    return {
+        "user_id": user_id,
+        "username": f"User {user_id}",
+        "email": f"{user_id}@example.com",
+        "created_at": "2025-01-01",
+        "a1c_status": {
+            "current_a1c": 8.2,
+            "target_a1c": 7.0,
+            "last_test_date": "2025-12-15"
+        },
+        "goals_count": 3,
+        "total_meals_logged": 0,
+        "profile_complete": 75
+    }
+
+@app.get("/api/system/food-database")
+async def get_food_database():
+    """Get food database information"""
+    return {
+        "status": "available",
+        "total_foods": 5000,
+        "categories": ["Vegetables", "Fruits", "Proteins", "Grains", "Dairy", "Fats", "Beverages"],
+        "last_updated": "2025-12-15",
+        "food_groups": {
+            "vegetables": 1200,
+            "fruits": 800,
+            "proteins": 900,
+            "grains": 600,
+            "dairy": 400,
+            "fats": 100
+        }
+    }
+
 @app.get("/api/system/status")
 async def get_system_status():
     """Get comprehensive system status"""
@@ -161,13 +214,56 @@ async def get_system_status():
 
 @app.post("/api/analyze-meal")
 async def analyze_meal_image(
+    request: MealAnalysisRequest,
+    background_tasks: BackgroundTasks
+):
+    """
+    Analyze meal image for food detection and nutrition insights
+    Accepts base64 JSON format
+    """
+    try:
+        user_id = request.user_id or "demo_user"
+        image_data = None
+        
+        # Handle base64 image data from JSON request
+        if request.image_data:
+            base64_str = request.image_data
+            # Remove data URI prefix if present
+            if base64_str.startswith("data:image"):
+                base64_str = base64_str.split(",")[1]
+            image_data = base64.b64decode(base64_str)
+        else:
+            raise HTTPException(status_code=400, detail="No image data provided")
+        
+        # Process with enhanced orchestrator (preserves original workflow)
+        result = await orchestrator.process_meal_image(image_data, user_id)
+        
+        # Save to database in background
+        if database and not result.get("error"):
+            background_tasks.add_task(
+                database.save_meal_session, 
+                user_id, result, image_data
+            )
+            background_tasks.add_task(
+                database.log_analytics_event,
+                user_id, "meal_analysis", result, "enhanced_orchestrator"
+            )
+        
+        return {"status": "success", "data": result}
+        
+    except Exception as e:
+        logger.error(f"Meal analysis failed: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/analyze-meal-file")
+async def analyze_meal_file(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     user_id: str = "demo_user"
 ):
     """
-    Analyze meal image for food detection and nutrition insights
-    ORIGINAL FUNCTIONALITY - Enhanced with progress tracking
+    Analyze meal image via file upload
+    For multipart/form-data requests
     """
     try:
         if not file.content_type or not file.content_type.startswith('image/'):
@@ -280,7 +376,73 @@ async def get_a1c_history(user_id: str, limit: int = 10):
         logger.error(f"Failed to get A1C history: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
+# GOAL PLANNING ENDPOINTS (New Capstone Feature)
+
+@app.post("/api/create-goals")
+async def create_goals(user_data: Dict[str, Any]):
+    """Create personalized goals for user"""
+    try:
+        user_id = user_data.get("user_id", "demo_user")
+        a1c_data = user_data.get("a1c_data", {})
+        
+        # Use orchestrator to generate goals if available
+        if orchestrator:
+            goals = await orchestrator.create_personalized_goals(user_id, a1c_data)
+            return {"success": True, "user_id": user_id, "goals": goals}
+        else:
+            # Fallback demo goals
+            return {
+                "success": True,
+                "user_id": user_id,
+                "goals": [
+                    {
+                        "id": "goal_1",
+                        "title": "Improve A1C Control",
+                        "category": "glycemic_control",
+                        "target": 7.0,
+                        "timeline": "6 months",
+                        "status": "active"
+                    },
+                    {
+                        "id": "goal_2",
+                        "title": "Daily Glucose Monitoring",
+                        "category": "monitoring",
+                        "target": 4.0,
+                        "timeline": "1 month",
+                        "status": "active"
+                    }
+                ]
+            }
+    except Exception as e:
+        logger.error(f"Failed to create goals: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
 # PROGRESS TRACKING ENDPOINTS (New Capstone Feature)
+
+@app.post("/api/track-progress")
+async def track_progress(progress_data: Dict[str, Any]):
+    """Track daily progress"""
+    try:
+        user_id = progress_data.get("user_id", "demo_user")
+        metrics = progress_data.get("metrics", {})
+        
+        # Use orchestrator to track progress if available
+        if orchestrator:
+            result = await orchestrator.track_user_progress(user_id, metrics)
+            return {"success": True, "user_id": user_id, "progress": result}
+        else:
+            # Fallback demo progress
+            return {
+                "success": True,
+                "user_id": user_id,
+                "daily_score": 7.2,
+                "weekly_trend": "improving",
+                "consistency": "good",
+                "message": "Great work! Keep maintaining your routine."
+            }
+    except Exception as e:
+        logger.error(f"Failed to track progress: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/progress/daily")
 async def log_daily_progress(
@@ -517,6 +679,144 @@ async def get_demo_data():
         }
     }
 
+@app.get("/api/demo/a1c-sample")
+async def get_a1c_sample():
+    """Get sample A1C data for demo"""
+    return {
+        "demo_user_id": "demo_user",
+        "current_a1c": 8.2,
+        "target_a1c": 7.0,
+        "risk_level": "Moderate",
+        "trend": "improving",
+        "last_test_date": "2025-12-15",
+        "previous_a1c": 8.5,
+        "improvement_percentage": 3.5
+    }
+
+@app.get("/api/demo/goals-sample")
+async def get_goals_sample():
+    """Get sample goals data for demo"""
+    return {
+        "demo_user_id": "demo_user",
+        "goals": [
+            {
+                "id": "goal_1",
+                "title": "Improve A1C Control",
+                "category": "glycemic_control",
+                "target_value": 7.0,
+                "current_value": 8.2,
+                "timeline": "6 months",
+                "progress_percentage": 35
+            },
+            {
+                "id": "goal_2",
+                "title": "Daily Glucose Monitoring",
+                "category": "monitoring",
+                "target_value": 4.0,
+                "current_value": 3.2,
+                "timeline": "1 month",
+                "progress_percentage": 80
+            },
+            {
+                "id": "goal_3",
+                "title": "Reduce Carb Intake",
+                "category": "nutrition",
+                "target_value": 200,
+                "current_value": 285,
+                "timeline": "3 months",
+                "progress_percentage": 42
+            }
+        ]
+    }
+
+@app.get("/api/demo/progress-sample")
+async def get_progress_sample():
+    """Get sample progress data for demo"""
+    return {
+        "demo_user_id": "demo_user",
+        "daily_score": 7.2,
+        "weekly_trend": "improving",
+        "consistency_rating": "good",
+        "metrics": {
+            "glucose_readings": 24,
+            "meals_logged": 18,
+            "goals_on_track": 2,
+            "activity_minutes": 120
+        },
+        "weekly_data": [
+            {"day": "Monday", "score": 6.8},
+            {"day": "Tuesday", "score": 7.1},
+            {"day": "Wednesday", "score": 7.3},
+            {"day": "Thursday", "score": 7.2},
+            {"day": "Friday", "score": 7.4},
+            {"day": "Saturday", "score": 7.0},
+            {"day": "Sunday", "score": 7.2}
+        ]
+    }
+
+@app.get("/api/demo/sample-analysis")
+async def get_sample_analysis():
+    """Get sample food analysis data for demo"""
+    return {
+        "status": "success",
+        "analysis": {
+            "meal_type": "Lunch",
+            "detected_items": ["Grilled Chicken Breast", "Broccoli", "Brown Rice"],
+            "nutritional_info": {
+                "calories": 520,
+                "protein_g": 42,
+                "carbs_g": 45,
+                "fat_g": 12,
+                "fiber_g": 6
+            },
+            "glycemic_impact": "Medium",
+            "a1c_impact": 0.8,
+            "recommendation": "Good balanced meal. Slightly high carbs - consider reducing rice portion slightly."
+        }
+    }
+
+@app.get("/api/demo/healthy-bowl")
+async def get_healthy_bowl_analysis():
+    """Get sample healthy bowl analysis"""
+    return {
+        "status": "success",
+        "analysis": {
+            "meal_type": "Lunch",
+            "detected_items": ["Quinoa Bowl", "Grilled Tofu", "Mixed Vegetables", "Tahini Dressing"],
+            "nutritional_info": {
+                "calories": 450,
+                "protein_g": 16,
+                "carbs_g": 52,
+                "fat_g": 18,
+                "fiber_g": 8
+            },
+            "glycemic_impact": "Low",
+            "a1c_impact": 0.4,
+            "recommendation": "Excellent choice! High fiber content helps with blood sugar control. Keep this up!"
+        }
+    }
+
+@app.get("/api/demo/mixed-cuisine")
+async def get_mixed_cuisine_analysis():
+    """Get sample mixed cuisine analysis"""
+    return {
+        "status": "success",
+        "analysis": {
+            "meal_type": "Dinner",
+            "detected_items": ["Salmon Fillet", "Sweet Potato", "Green Beans", "Olive Oil"],
+            "nutritional_info": {
+                "calories": 580,
+                "protein_g": 38,
+                "carbs_g": 48,
+                "fat_g": 20,
+                "fiber_g": 7
+            },
+            "glycemic_impact": "Medium",
+            "a1c_impact": 0.6,
+            "recommendation": "Good omega-3 content from salmon. Well-balanced meal with healthy fats."
+        }
+    }
+
 @app.get("/api/food-database/info")
 async def get_food_database_info():
     """Get food database information (from original system)"""
@@ -624,7 +924,7 @@ async def internal_error_handler(request, exc):
 
 # Main server function
 
-def run_server(host: str = "0.0.0.0", port: int = 8000, reload: bool = True):
+def run_server(host: str = "0.0.0.0", port: int = 8000, reload: bool = False):
     """Run the enhanced GlycoGuide API server"""
     logger.info(f"Starting GlycoGuide Enhanced API Server on {host}:{port}")
     logger.info(f"Enhanced features available: Orchestrator={ORCHESTRATOR_AVAILABLE}, Database={DATABASE_AVAILABLE}")

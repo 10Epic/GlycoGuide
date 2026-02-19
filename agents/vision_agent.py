@@ -245,7 +245,29 @@ class VisionAgent:
             "milkshake": {"gi": 85, "category": "dessert", "fiber": "none", "cuisine": "american"},
             "coleslaw": {"gi": 25, "category": "vegetable", "fiber": "high", "cuisine": "american"},
             "potato wedges": {"gi": 82, "category": "fried", "fiber": "medium", "cuisine": "american"},
-            "fish and chips": {"gi": 75, "category": "fried", "fiber": "low", "cuisine": "american"}
+            "fish and chips": {"gi": 75, "category": "fried", "fiber": "low", "cuisine": "american"},
+            
+            # Desserts & Sweets (10+ foods)
+            "ice cream": {"gi": 87, "category": "dessert", "fiber": "none", "cuisine": "universal"},
+            "chocolate ice cream": {"gi": 90, "category": "dessert", "fiber": "none", "cuisine": "universal"},
+            "vanilla ice cream": {"gi": 87, "category": "dessert", "fiber": "none", "cuisine": "universal"},
+            "ice cream cone": {"gi": 90, "category": "dessert", "fiber": "low", "cuisine": "universal"},
+            "gelato": {"gi": 85, "category": "dessert", "fiber": "none", "cuisine": "italian"},
+            "frozen dessert": {"gi": 88, "category": "dessert", "fiber": "none", "cuisine": "universal"},
+            "dessert": {"gi": 80, "category": "dessert", "fiber": "none", "cuisine": "universal"},
+            "cake": {"gi": 82, "category": "dessert", "fiber": "low", "cuisine": "universal"},
+            "chocolate cake": {"gi": 88, "category": "dessert", "fiber": "low", "cuisine": "universal"},
+            "cheesecake": {"gi": 85, "category": "dessert", "fiber": "low", "cuisine": "universal"},
+            "brownie": {"gi": 88, "category": "dessert", "fiber": "low", "cuisine": "american"},
+            "cookie": {"gi": 85, "category": "dessert", "fiber": "low", "cuisine": "universal"},
+            "candy": {"gi": 95, "category": "dessert", "fiber": "none", "cuisine": "universal"},
+            "chocolate": {"gi": 90, "category": "dessert", "fiber": "low", "cuisine": "universal"},
+            "donut": {"gi": 86, "category": "dessert", "fiber": "none", "cuisine": "american"},
+            "pie": {"gi": 80, "category": "dessert", "fiber": "low", "cuisine": "american"},
+            "pudding": {"gi": 80, "category": "dessert", "fiber": "none", "cuisine": "universal"},
+            "yogurt": {"gi": 40, "category": "dairy", "fiber": "low", "cuisine": "universal"},
+            "ice pop": {"gi": 85, "category": "dessert", "fiber": "none", "cuisine": "american"},
+            "popsicle": {"gi": 85, "category": "dessert", "fiber": "none", "cuisine": "american"}
         }
         
         # Food keywords for Google Vision API label mapping
@@ -274,7 +296,13 @@ class VisionAgent:
             
             # Cuisines
             "curry": ["curry", "gravy", "sauce", "masala"],
-            "soup": ["soup", "broth", "tom yum", "miso", "bisque"]
+            "soup": ["soup", "broth", "tom yum", "miso", "bisque"],
+            
+            # Desserts
+            "ice cream": ["ice cream", "ice-cream", "gelato", "frozen", "ice cream cone"],
+            "dessert": ["dessert", "sweet", "cake", "cookie", "chocolate", "brownie", "candy", "donut", "pudding", "pie"],
+            "cake": ["cake", "chocolate cake", "cheesecake", "cupcake"],
+            "chocolate": ["chocolate", "cocoa", "cacao"]
         }
     
     def _initialize_google_vision(self) -> bool:

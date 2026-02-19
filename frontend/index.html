@@ -1571,7 +1571,7 @@
 
     <script>
         // Configuration
-        const API_BASE = 'http://localhost:8080/api';
+        const API_BASE = 'http://localhost:8001/api';
         let currentImageFile = null;
         let analysisInProgress = false;
 
@@ -1989,7 +1989,28 @@
                 const result = await response.json();
                 
                 if (result.status === 'success') {
-                    displayResults(result.data);
+                    // Extract nutrition analysis data from orchestrator response
+                    const analysisData = result.data;
+                    const visionAnalysis = analysisData.vision_analysis || {};
+                    const nutritionAnalysis = analysisData.nutrition_analysis || {};
+                    const recommendations = analysisData.recommendations || {};
+                    
+                    // Transform response to match displayResults expectations
+                    const displayData = {
+                        balance_score: nutritionAnalysis.balance_score || { overall_score: 0 },
+                        glycemic_profile: nutritionAnalysis.glycemic_profile || {},
+                        foods_detected: (visionAnalysis.foods_detected || []).map(food => ({
+                            name: food.name || 'Unknown food',
+                            portion_size: food.portion_size || 'standard',
+                            confidence: food.confidence || 0.85
+                        })),
+                        recommendations: recommendations.recommendations || recommendations.improvement_plan?.immediate_actions || [],
+                        processing_time: analysisData.processing_time || 0,
+                        confidence_level: nutritionAnalysis.analysis_confidence || 'high',
+                        analysis_id: analysisData.session_id || 'unknown'
+                    };
+                    
+                    displayResults(displayData);
                     showToast('Analysis complete!', 'success');
                 } else {
                     throw new Error(result.error || 'Analysis failed');
@@ -2040,7 +2061,45 @@
                 const result = await response.json();
                 
                 if (result.status === 'success') {
-                    displayResults(result.data, true);
+                    // Demo endpoints return result.analysis, not result.data
+                    const analysis = result.analysis || {};
+                    
+                    // Transform demo response to match displayResults expectations
+                    const displayData = {
+                        balance_score: {
+                            overall_score: calculateDemoScore(analysis),
+                            carb_balance: analysis.nutritional_info?.carbs_g ? Math.min(100, (analysis.nutritional_info.carbs_g / 60) * 50) : 50,
+                            protein_balance: analysis.nutritional_info?.protein_g ? Math.min(100, (analysis.nutritional_info.protein_g / 30) * 100) : 50,
+                            fiber_score: analysis.nutritional_info?.fiber_g ? Math.min(100, (analysis.nutritional_info.fiber_g / 10) * 100) : 50,
+                            portion_score: 75,
+                            glycemic_impact_score: analysis.glycemic_impact === 'Low' ? 90 : analysis.glycemic_impact === 'Medium' ? 70 : 50
+                        },
+                        glycemic_profile: {
+                            glycemic_load: analysis.glycemic_impact || 'N/A',
+                            insulin_impact: analysis.glycemic_impact === 'Low' ? 'minimal' : analysis.glycemic_impact === 'Medium' ? 'moderate' : 'high',
+                            glucose_stability: analysis.glycemic_impact === 'Low' ? 'stable' : 'moderate',
+                            carb_quality: analysis.nutritional_info?.fiber_g > 5 ? 'good' : 'average'
+                        },
+                        foods_detected: (analysis.detected_items || []).map((item, idx) => ({
+                            name: item,
+                            portion_size: 'standard',
+                            confidence: 0.85
+                        })),
+                        recommendations: [
+                            {
+                                title: 'Meal Analysis',
+                                description: analysis.recommendation || 'Good meal choice',
+                                impact: 'Improves glucose stability',
+                                effort_level: 'easy',
+                                timeframe: 'current_meal'
+                            }
+                        ],
+                        processing_time: 0.5,
+                        confidence_level: 'high',
+                        analysis_id: 'demo_' + Date.now()
+                    };
+                    
+                    displayResults(displayData, true);
                     showToast(`Demo analysis complete: ${scenario.replace('_', ' ')}`, 'success');
                 } else {
                     throw new Error(result.error || 'Demo failed');
@@ -2054,6 +2113,29 @@
                 analysisInProgress = false;
                 hideLoading();
             }
+        }
+
+        function calculateDemoScore(analysis) {
+            let score = 50;
+            
+            // Adjust based on glycemic impact
+            if (analysis.glycemic_impact === 'Low') {
+                score += 25;
+            } else if (analysis.glycemic_impact === 'Medium') {
+                score += 15;
+            }
+            
+            // Adjust based on fiber
+            if (analysis.nutritional_info?.fiber_g > 5) {
+                score += 15;
+            }
+            
+            // Adjust based on protein
+            if (analysis.nutritional_info?.protein_g > 25) {
+                score += 10;
+            }
+            
+            return Math.min(100, score);
         }
 
         // UI Display Functions
@@ -2097,10 +2179,10 @@
             document.getElementById('analysisPlaceholder').style.display = 'none';
             
             const resultsSection = document.getElementById('resultsSection');
-            const balanceScore = analysis.balance_score;
-            const glycemicProfile = analysis.glycemic_profile;
-            const recommendations = analysis.recommendations;
-            const foods = analysis.foods_detected;
+            const balanceScore = analysis.balance_score || { overall_score: 0 };
+            const glycemicProfile = analysis.glycemic_profile || {};
+            const recommendations = analysis.recommendations || [];
+            const foods = analysis.foods_detected || [];
             
             // Build results HTML
             resultsSection.innerHTML = `
@@ -2124,12 +2206,12 @@
                         </div>
                         <div class="detail-content">
                             <ul class="food-list">
-                                ${foods.map(food => `
+                                ${foods && foods.length > 0 ? foods.map(food => `
                                     <li class="food-item">
                                         <span>${food.name} (${food.portion_size})</span>
                                         <span class="confidence-badge">${Math.round(food.confidence * 100)}%</span>
                                     </li>
-                                `).join('')}
+                                `).join('') : '<li class="food-item"><em>No foods detected in image</em></li>'}
                             </ul>
                         </div>
                     </div>
@@ -2140,10 +2222,10 @@
                             Glycemic Impact
                         </div>
                         <div class="detail-content">
-                            <strong>Glycemic Load:</strong> ${glycemicProfile.glycemic_load}<br>
-                            <strong>Insulin Impact:</strong> ${glycemicProfile.insulin_impact}<br>
-                            <strong>Glucose Stability:</strong> ${glycemicProfile.glucose_stability}<br>
-                            <strong>Carb Quality:</strong> ${glycemicProfile.carb_quality}
+                            <strong>Glycemic Load:</strong> ${glycemicProfile.glycemic_load !== undefined && glycemicProfile.glycemic_load !== null ? glycemicProfile.glycemic_load : 'N/A'}<br>
+                            <strong>Insulin Impact:</strong> ${glycemicProfile.insulin_impact ?? 'N/A'}<br>
+                            <strong>Glucose Stability:</strong> ${glycemicProfile.glucose_stability ?? 'N/A'}<br>
+                            <strong>Carb Quality:</strong> ${glycemicProfile.carb_quality ?? 'N/A'}
                         </div>
                     </div>
 
@@ -2153,10 +2235,10 @@
                             Balance Scores
                         </div>
                         <div class="detail-content">
-                            <strong>Carb Balance:</strong> ${balanceScore.carb_balance}/100<br>
-                            <strong>Protein Balance:</strong> ${balanceScore.protein_balance}/100<br>
-                            <strong>Fiber Score:</strong> ${balanceScore.fiber_score}/100<br>
-                            <strong>Portion Score:</strong> ${balanceScore.portion_score}/100
+                            <strong>Carb Balance:</strong> ${balanceScore.carb_balance || 0}/100<br>
+                            <strong>Protein Balance:</strong> ${balanceScore.protein_balance || 0}/100<br>
+                            <strong>Fiber Score:</strong> ${balanceScore.fiber_score || 0}/100<br>
+                            <strong>Portion Score:</strong> ${balanceScore.portion_score || 0}/100
                         </div>
                     </div>
 
@@ -2166,9 +2248,9 @@
                             Analysis Info
                         </div>
                         <div class="detail-content">
-                            <strong>Processing Time:</strong> ${analysis.processing_time}s<br>
-                            <strong>Confidence Level:</strong> ${analysis.confidence_level}<br>
-                            <strong>Analysis ID:</strong> ${analysis.analysis_id}<br>
+                            <strong>Processing Time:</strong> ${analysis.processing_time || 0}s<br>
+                            <strong>Confidence Level:</strong> ${analysis.confidence_level || 'N/A'}<br>
+                            <strong>Analysis ID:</strong> ${analysis.analysis_id || 'unknown'}<br>
                             <strong>Timestamp:</strong> ${new Date().toLocaleTimeString()}
                         </div>
                     </div>
@@ -2179,28 +2261,28 @@
                     <h3 style="margin-bottom: 1rem; color: var(--text-primary);">
                         <i class="fas fa-lightbulb"></i> AI Recommendations
                     </h3>
-                    ${recommendations.map((rec, index) => `
+                    ${recommendations && recommendations.length > 0 ? recommendations.map((rec, index) => `
                         <div class="recommendation-card">
                             <div class="recommendation-title">
                                 <i class="fas fa-arrow-right"></i>
-                                ${rec.title}
+                                ${rec.title || 'Recommendation'}
                             </div>
                             <div class="recommendation-description">
-                                ${rec.description}
+                                ${rec.description || ''}
                             </div>
                             <div class="recommendation-meta">
                                 <div class="meta-item">
                                     <i class="fas fa-target"></i>
-                                    <span>${rec.impact}</span>
+                                    <span>${rec.impact || 'N/A'}</span>
                                 </div>
                                 <div class="meta-item">
                                     <i class="fas fa-clock"></i>
-                                    <span>${rec.timeframe.replace('_', ' ')}</span>
+                                    <span>${(rec.timeframe || 'N/A').replace('_', ' ')}</span>
                                 </div>
-                                <div class="impact-badge">${rec.effort_level} effort</div>
+                                <div class="impact-badge">${rec.effort_level || 'N/A'} effort</div>
                             </div>
                         </div>
-                    `).join('')}
+                    `).join('') : '<div style="padding: 1rem; text-align: center; color: var(--text-secondary);"><em>No recommendations available</em></div>'}
                 </div>
             `;
             

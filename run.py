@@ -35,6 +35,7 @@ import requests
 import json
 from datetime import datetime
 from pathlib import Path
+import platform
 
 class GlycoGuideRunner:
     def __init__(self):
@@ -204,8 +205,13 @@ class GlycoGuideRunner:
         
         # Kill by process name
         try:
-            subprocess.run("pkill -f 'glycoguide_server|uvicorn.*8000' 2>/dev/null || true", shell=True)
-            subprocess.run("pkill -f 'http.server.*3000' 2>/dev/null || true", shell=True)
+            if platform.system() == "Windows":
+                # Windows command
+                os.system('taskkill /F /IM python.exe /FI "WINDOWTITLE eq *glycoguide*" 2>nul || echo cleared')
+            else:
+                # Unix/Linux/macOS commands
+                subprocess.run("pkill -f 'glycoguide_server|uvicorn.*8000' 2>/dev/null || true", shell=True)
+                subprocess.run("pkill -f 'http.server.*3000' 2>/dev/null || true", shell=True)
             print("   ✅ Cleared process names")
         except:
             pass
@@ -232,17 +238,24 @@ class GlycoGuideRunner:
             print("   ❌ No API server found!")
             return
         
-        # Create a simple AppleScript command
-        script = '''
+        # Platform-specific terminal handling
+        try:
+            if platform.system() == "Darwin":  # macOS
+                script = '''
 tell application "Terminal"
     activate
     do script "cd \\"{}\\" && echo \\"🔥 GlycoGuide™ Enhanced Backend Server\\" && echo \\"   {}\\" && python3 {}"
 end tell
 '''.format(str(self.base_dir), features_msg, api_file)
-        
-        # Start in new Terminal window (macOS)
-        try:
-            subprocess.run(['osascript', '-e', script], check=True)
+                subprocess.run(['osascript', '-e', script], check=True)
+            elif platform.system() == "Windows":
+                # Windows: Start in new command prompt window
+                cmd = f'cd /d "{self.base_dir}" && title GlycoGuide Backend && echo 🔥 GlycoGuide™ Enhanced Backend Server && echo    {features_msg} && python {api_file}'
+                subprocess.Popen(['cmd', '/c', 'start', 'cmd', '/k', cmd])
+            else:  # Linux
+                # Linux: Use xterm or gnome-terminal if available
+                subprocess.Popen(['python3', api_file], cwd=self.base_dir)
+            
             print(f"   ✅ Enhanced backend starting on port {self.backend_port}")
             print("   📺 Watch enhanced logs in new Terminal window")
             
@@ -252,12 +265,12 @@ end tell
                 print(f"     • A1C Analysis: http://localhost:{self.backend_port}/api/analyze-a1c")
                 print(f"     • Progress Tracking: http://localhost:{self.backend_port}/api/progress/daily")
                 print(f"     • API Docs: http://localhost:{self.backend_port}/docs")
-        except subprocess.CalledProcessError as e:
+        except Exception as e:
             # Fallback: start in background and show logs
             print(f"   ℹ️  Terminal creation failed: {e}")
             print("   ⚡ Starting in background mode...")
             self.backend_process = subprocess.Popen(
-                ["python3", api_file],
+                ["python", api_file],
                 cwd=self.base_dir,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
@@ -268,25 +281,31 @@ end tell
         """Start frontend server in a new terminal window"""
         print("🌐 Starting Frontend Server (HTTP + UI)...")
         
-        # Create a simple AppleScript command
-        script = '''
+        # Platform-specific terminal handling
+        try:
+            if platform.system() == "Darwin":  # macOS
+                script = '''
 tell application "Terminal"
     activate
     do script "cd \\"{}\\" && echo \\"🌟 GlycoGuide™ Frontend Server\\" && python3 -m http.server {}"
 end tell
 '''.format(str(self.frontend_dir), self.frontend_port)
-        
-        # Start in new Terminal window (macOS)
-        try:
-            subprocess.run(['osascript', '-e', script], check=True)
+                subprocess.run(['osascript', '-e', script], check=True)
+            elif platform.system() == "Windows":
+                # Windows: Start in new command prompt window
+                cmd = f'cd /d "{self.frontend_dir}" && title GlycoGuide Frontend && echo 🌟 GlycoGuide™ Frontend Server && python -m http.server {self.frontend_port}'
+                subprocess.Popen(['cmd', '/c', 'start', 'cmd', '/k', cmd])
+            else:  # Linux
+                subprocess.Popen(['python3', '-m', 'http.server', str(self.frontend_port)], cwd=self.frontend_dir)
+            
             print(f"   ✅ Frontend server starting on port {self.frontend_port}")
             print("   📺 Watch HTTP logs in new Terminal window")
-        except subprocess.CalledProcessError as e:
+        except Exception as e:
             # Fallback: start in background
             print(f"   ℹ️  Terminal creation failed: {e}")
             print("   ⚡ Starting in background mode...")
             self.frontend_process = subprocess.Popen(
-                ["python3", "-m", "http.server", str(self.frontend_port)],
+                ["python", "-m", "http.server", str(self.frontend_port)],
                 cwd=self.frontend_dir,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
